@@ -1,3 +1,4 @@
+using Toybox.Application;
 using Toybox.Background;
 using Toybox.Communications;
 using Toybox.Lang;
@@ -17,7 +18,32 @@ class LogServiceDelegate extends System.ServiceDelegate {
         ServiceDelegate.initialize();
     }
 
+    // Diagnostics: count each kind of background run where the Link check
+    // screen can show it. Written straight to storage so the count survives
+    // even if the run dies before it can hand anything back.
+    function bump(key as Lang.String) as Void {
+        try {
+            var n = Application.Storage.getValue(key);
+            Application.Storage.setValue(key, (n != null ? n : 0) + 1);
+        } catch (e) {
+        }
+    }
+
+    function note(s as Lang.String) as Void {
+        try {
+            Application.Storage.setValue("bgHow", s);
+        } catch (e) {
+        }
+    }
+
+    // Every 5 minutes: proves the background service runs at all.
+    function onTemporalEvent() as Void {
+        bump("bgT");
+        Background.exit(null);
+    }
+
     function onPhoneAppMessage(msg as Communications.PhoneAppMessage) as Void {
+        bump("bgM");
         var d = msg.data;
         if (d instanceof Lang.Dictionary && "alert".equals(d["type"])) {
             var text = d["text"];
@@ -25,7 +51,9 @@ class LogServiceDelegate extends System.ServiceDelegate {
             var lvl = d["level"];
             var title = "Trio level " + ((lvl != null) ? lvl.toString() : "?");
             var how = "none";
+            note("started");
             if (Toybox has :Notifications) {
+                note("notif call");
                 try {
                     Notifications.showNotification(title, s, { :dismissPrevious => true });
                     how = "notif ok";
@@ -41,6 +69,7 @@ class LogServiceDelegate extends System.ServiceDelegate {
                     how = how + " wake err";
                 }
             }
+            note(how);
             Background.exit({ "alert" => d, "how" => how });
             return;
         }

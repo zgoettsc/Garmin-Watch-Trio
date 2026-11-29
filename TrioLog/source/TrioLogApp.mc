@@ -27,6 +27,7 @@ class TrioLogApp extends Application.AppBase {
     var resultText = "";         // what the result screen shows
     var resultDone = false;      // true once acked or failed
     var lastPingMs = -1;
+    var regError = false;        // phone-message registration threw
     var pendingAlert = null;     // alert waiting to be shown (Dictionary)
     var uiReady = false;         // true once the status screen is up
     var alertLevel = 1;
@@ -54,6 +55,12 @@ class TrioLogApp extends Application.AppBase {
         try {
             Background.registerForPhoneAppMessageEvent();
         } catch (e) {
+            regError = true;
+        }
+        // Diagnostics: a 5-minute tick to prove the background service runs.
+        try {
+            Background.registerForTemporalEvent(new Time.Duration(300));
+        } catch (e) {
         }
         requestStatus();
         return [ new StatusView(), new StatusDelegate() ];
@@ -68,12 +75,9 @@ class TrioLogApp extends Application.AppBase {
     // when the app is opened (for example from the wake prompt).
     function onBackgroundData(data) {
         if (data instanceof Lang.Dictionary && data.hasKey("alert")) {
-            // Keep a count and the route used, shown on the Link check screen.
             try {
                 var n = Application.Storage.getValue("bgCount");
                 Application.Storage.setValue("bgCount", (n != null ? n : 0) + 1);
-                var h = data["how"];
-                Application.Storage.setValue("bgHow", (h != null) ? h.toString() : "?");
             } catch (e) {
             }
             pendingAlert = data["alert"];
