@@ -33,3 +33,14 @@ since the last failed attempt.
 | `E-300` | Request timed out |
 | `E-400` | Reply was not the expected JSON |
 | other negative | Bluetooth or network problem between watch, phone and site |
+
+## Where the face gets its data
+
+1. **Directly from Trio** over Bluetooth, each time Trio has a new reading
+   or loop result. Needs the Trio build that lists "Zack custom" under
+   Garmin > Watchface Selection, with that option chosen.
+2. **From Nightscout** every 5 minutes, as a fallback. This fetch stands
+   down while Trio's messages are arriving (none needed for 8 minutes).
+
+The bottom line shows the age of the data and its route: `2m ago T` came
+from Trio, `2m ago N` from Nightscout.
