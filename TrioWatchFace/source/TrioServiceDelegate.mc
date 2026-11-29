@@ -2,6 +2,8 @@ using Toybox.Background;
 using Toybox.Communications;
 using Toybox.Lang;
 using Toybox.System;
+using Toybox.Application.Storage;
+using Toybox.Time;
 
 // Background service delegate — fetches Trio data from Nightscout.
 //
@@ -22,8 +24,61 @@ class TrioServiceDelegate extends System.ServiceDelegate {
         ServiceDelegate.initialize();
     }
 
+    // ── Direct route: Trio on the phone sends the numbers over Bluetooth ──
+    //
+    // Trio sends an array whose first entry carries everything
+    // (sgv, delta, direction, iob, cob, glucoseDate and date in Unix
+    // milliseconds).  No internet, Nightscout or Garmin Connect relay.
+    function onPhoneAppMessage(msg as Communications.PhoneAppMessage) as Void {
+        var result = { "err" => -9002 };            // message with nothing usable
+        try {
+            var d = msg.data;
+            if (d instanceof Lang.Array && d.size() > 0) {
+                d = d[0];
+            }
+            if (d instanceof Lang.Dictionary) {
+                var r = {};
+                var sgv = d["sgv"];
+                if (sgv != null) { r["glucose"] = sgv.toString(); }
+                var dir = d["direction"];
+                if (dir != null) { r["trendRaw"] = dir; }
+                var delta = d["delta"];
+                if (delta != null && !(delta instanceof Lang.String)) {
+                    var n = delta.toNumber();
+                    r["delta"] = (n >= 0 ? "+" : "") + n.toString();
+                }
+                var iob = d["iob"];
+                if (iob != null && !(iob instanceof Lang.String)) { r["iob"] = iob.toFloat().format("%.1f"); }
+                var cob = d["cob"];
+                if (cob != null && !(cob instanceof Lang.String)) { r["cob"] = cob.toFloat().format("%.1f"); }
+                var gd = d["glucoseDate"];
+                if (gd != null && !(gd instanceof Lang.String)) {
+                    r["glucoseDate"] = (gd.toLong() / 1000l).toNumber() - EPOCH_OFFSET;
+                }
+                var ld = d["date"];
+                if (ld != null && !(ld instanceof Lang.String)) {
+                    r["loopDate"] = (ld.toLong() / 1000l).toNumber() - EPOCH_OFFSET;
+                }
+                if (r.hasKey("glucose")) {
+                    r["src"] = "T";                  // came from Trio directly
+                    result = r;
+                }
+            }
+        } catch (e) {
+        }
+        Background.exit(result);
+    }
+
+    // ── Fallback route: fetch from Nightscout every 5 minutes ──
     function onTemporalEvent() {
         try {
+            // Skip the fetch while Trio's direct messages are arriving:
+            // the watch face records when the last one came in.
+            var lastTrio = Storage.getValue("lastTrioRx");
+            if (lastTrio != null && (Time.now().value() - lastTrio) < 480) {
+                Background.exit(null);
+                return;
+            }
             // Nightscout access token (Admin Tools > Subjects), sent as
             // ?token=...  Leave Secrets.NS_TOKEN empty for a site that is
             // readable without one.
@@ -146,6 +201,9 @@ class TrioServiceDelegate extends System.ServiceDelegate {
             }
         }
 
+        if (result.size() > 0) {
+            result["src"] = "N";                     // came from Nightscout
+        }
         if (result.size() == 0) {
             result = { "err" => -9997 };   // 200 but nothing usable in the reply
         }

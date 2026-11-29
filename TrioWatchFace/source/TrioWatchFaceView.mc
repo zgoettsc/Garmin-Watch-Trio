@@ -109,6 +109,11 @@ class TrioWatchFaceView extends WatchUi.WatchFace {
             var readAgeSec = Time.now().value() - app.lastReceiveTime;
             if (readAgeSec < 0) { readAgeSec = 0; }
             readAgeStr = (readAgeSec / 60).toString() + "m ago";
+            // Which route delivered it: T = Trio directly, N = Nightscout.
+            var src = safeGet(data, "src");
+            if (src != null) {
+                readAgeStr = readAgeStr + " " + src;
+            }
         }
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, 272, Graphics.FONT_XTINY, readAgeStr,

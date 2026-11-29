@@ -81,6 +81,11 @@ class TrioWatchFaceApp extends Application.AppBase {
     function getInitialView() {
         // Runs only for the watch face, never for the background service.
         armPoll();
+        // Also wake the background service when Trio sends a message.
+        try {
+            Background.registerForPhoneAppMessageEvent();
+        } catch (e) {
+        }
         return [ new TrioWatchFaceView() ];
     }
 
@@ -106,15 +111,33 @@ class TrioWatchFaceApp extends Application.AppBase {
             failCount = failCount + 1;
             WatchUi.requestUpdate();
         } else if (data != null) {
+            var nowSec = Time.now().value();
+            if (data instanceof Lang.Dictionary && "T".equals(data["src"])) {
+                // Remember when Trio last reached us, so the Nightscout
+                // fetch stands down while the direct route is working.
+                Storage.setValue("lastTrioRx", nowSec);
+            }
+            // Never replace a reading with an older one (the two routes
+            // can arrive out of order).
+            var newer = true;
+            if (data instanceof Lang.Dictionary && trioData instanceof Lang.Dictionary) {
+                var newGd = data["glucoseDate"];
+                var oldGd = trioData["glucoseDate"];
+                if (newGd != null && oldGd != null && newGd < oldGd) {
+                    newer = false;
+                }
+            }
             lastError = 0;
             failCount = 0;
-            lastAttemptTime = Time.now().value();
-            trioData = data;
-            lastReceiveTime = Time.now().value();
+            lastAttemptTime = nowSec;
+            if (newer) {
+                trioData = data;
+                lastReceiveTime = nowSec;
 
-            // Persist so the data is available immediately on next app start
-            Storage.setValue(STORAGE_KEY, data);
-            Storage.setValue(RECEIVE_TIME_KEY, lastReceiveTime);
+                // Persist so the data is available immediately on next app start
+                Storage.setValue(STORAGE_KEY, data);
+                Storage.setValue(RECEIVE_TIME_KEY, lastReceiveTime);
+            }
 
             WatchUi.requestUpdate();
         }
