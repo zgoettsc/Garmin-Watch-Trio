@@ -44,3 +44,27 @@ since the last failed attempt.
 
 The bottom line shows the age of the data and its route: `2m ago T` came
 from Trio, `2m ago N` from Nightscout.
+
+## Trio Log (watch app)
+
+Folder `TrioLog/`. A button-driven app for logging to Trio on the phone.
+**Logging and labels only: nothing in it doses insulin.**
+
+- Status screen: glucose, change, trend, IOB, COB and data age, asked from
+  Trio every 15 seconds while the app is open.
+- START opens the menu:
+  - **Rescue carbs** 10 / 15 / 20 / 30 g. Saved in Trio as rescue carbs,
+    which are not counted or dosed.
+  - **Ate** size (small / medium / large), then speed (fast / normal /
+    slow). A label only: no carbs are entered.
+  - **Didn't eat**. A label only.
+  - **Link check**: START pings Trio and shows the round-trip time;
+    UP / DOWN play the three vibration strengths.
+- After each log the app waits for Trio's answer and shows it ("Logged
+  15 g rescue"), or says plainly that the phone was not reached.
+
+Build: open the `TrioLog` folder's `monkey.jungle` (Monkey C: Build for
+Device, pick `TrioLog/monkey.jungle` if asked), copy the `.prg` to
+`GARMIN/APPS`. Needs the Trio build that knows this app
+(ID `B0029D6D-F178-4B8D-9A48-7CD23EBAE78D`). To open it quickly, assign it
+to a hot key on the watch (Settings > System > Hot Keys).
