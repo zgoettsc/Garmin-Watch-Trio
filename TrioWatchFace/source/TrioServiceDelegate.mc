@@ -27,13 +27,21 @@ class TrioServiceDelegate extends System.ServiceDelegate {
             // Nightscout access token (Admin Tools > Subjects), sent as
             // ?token=...  Leave Secrets.NS_TOKEN empty for a site that is
             // readable without one.
-            var params = null;
+            // The token goes straight into the address (the same request
+            // that works from a browser); a trailing slash on the site
+            // address is tolerated.
+            var base = Secrets.NS_URL;
+            var len = base.length();
+            if (len > 0 && base.substring(len - 1, len).equals("/")) {
+                base = base.substring(0, len - 1);
+            }
+            var url = base + "/pebble";
             if (Secrets.NS_TOKEN.length() > 0) {
-                params = { "token" => Secrets.NS_TOKEN };
+                url = url + "?token=" + Secrets.NS_TOKEN;
             }
             Communications.makeWebRequest(
-                Secrets.NS_URL + "/pebble",
-                params,
+                url,
+                null,
                 {
                     :method => Communications.HTTP_REQUEST_METHOD_GET,
                     :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON

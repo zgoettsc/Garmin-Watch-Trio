@@ -36,6 +36,16 @@ class TrioWatchFaceView extends WatchUi.WatchFace {
         var info = Gregorian.info(now, Time.FORMAT_MEDIUM);
         var dateStr = info.day_of_week + " " + info.month + " " + info.day;
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        if (app.lastError != 0) {
+            // While polls are failing the date line shows why, e.g.
+            // "E-300 x3 2m": code, failures in a row, minutes since the
+            // last failed attempt.  (The bottom of a round screen is too
+            // narrow for this.)
+            var attAge = (Time.now().value() - app.lastAttemptTime) / 60;
+            if (attAge < 0) { attAge = 0; }
+            dateStr = "E" + app.lastError.toString() + " x" + app.failCount.toString()
+                + " " + attAge.toString() + "m";
+        }
         dc.drawText(cx, 40, Graphics.FONT_XTINY, dateStr,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
@@ -96,10 +106,6 @@ class TrioWatchFaceView extends WatchUi.WatchFace {
             var readAgeSec = Time.now().value() - app.lastReceiveTime;
             if (readAgeSec < 0) { readAgeSec = 0; }
             readAgeStr = (readAgeSec / 60).toString() + "m ago";
-        }
-        if (app.lastError != 0) {
-            // Last poll failed; 401 means the Nightscout token was rejected.
-            readAgeStr = readAgeStr + "  E" + app.lastError.toString();
         }
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, 272, Graphics.FONT_XTINY, readAgeStr,

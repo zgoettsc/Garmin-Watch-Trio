@@ -17,8 +17,10 @@ The site address and access token are kept out of the repository.
 
 ### Reading the bottom line of the face
 
-`3m ago` is the time since the watch last got data. If the last poll failed,
-a code follows it, for example `12m ago  E401`:
+`3m ago` is the time since the watch last got data. While polls are
+failing, the date line at the top is replaced by the reason, for example
+`E-300 x3 2m`: the code, how many polls in a row have failed, and minutes
+since the last failed attempt.
 
 | Code | Meaning |
 |---|---|

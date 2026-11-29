@@ -20,6 +20,11 @@ class TrioWatchFaceApp extends Application.AppBase {
     // or Connect IQ error code.  Shown next to the data age when non-zero.
     var lastError = 0;
 
+    // When the last poll came back (success or failure), and how many
+    // polls in a row have failed.  Shown on the face while failing.
+    var lastAttemptTime = 0;
+    var failCount = 0;
+
     // Storage keys
     private const STORAGE_KEY = "trioData";
     private const RECEIVE_TIME_KEY = "lastRx";
@@ -91,9 +96,13 @@ class TrioWatchFaceApp extends Application.AppBase {
             // Failed poll: keep showing the last good reading (its age is
             // on screen) and remember why the poll failed.
             lastError = data["err"];
+            lastAttemptTime = Time.now().value();
+            failCount = failCount + 1;
             WatchUi.requestUpdate();
         } else if (data != null) {
             lastError = 0;
+            failCount = 0;
+            lastAttemptTime = Time.now().value();
             trioData = data;
             lastReceiveTime = Time.now().value();
 
