@@ -1,3 +1,4 @@
+using Toybox.Application;
 using Toybox.Attention;
 using Toybox.Communications;
 using Toybox.Graphics;
@@ -274,6 +275,24 @@ class LinkView extends WatchUi.View {
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.drawText(cx, h * 0.68, Graphics.FONT_XTINY, "UP / DOWN = vibration 1-3",
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        // Diagnostics for alerts received while the app was closed.
+        var v = System.getDeviceSettings().monkeyVersion;
+        var n = null;
+        var how = null;
+        try {
+            n = Application.Storage.getValue("bgCount");
+            how = Application.Storage.getValue("bgHow");
+        } catch (e) {
+        }
+        var diag = "CIQ " + v[0].toString() + "." + v[1].toString()
+            + ((Toybox has :Notifications) ? " N+" : " N-")
+            + " bg " + ((n != null) ? n.toString() : "0");
+        dc.drawText(cx, h * 0.78, Graphics.FONT_XTINY, diag,
+            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (how != null) {
+            dc.drawText(cx, h * 0.86, Graphics.FONT_XTINY, how.toString(),
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
     }
 }
 

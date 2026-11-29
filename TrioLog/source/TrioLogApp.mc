@@ -68,6 +68,14 @@ class TrioLogApp extends Application.AppBase {
     // when the app is opened (for example from the wake prompt).
     function onBackgroundData(data) {
         if (data instanceof Lang.Dictionary && data.hasKey("alert")) {
+            // Keep a count and the route used, shown on the Link check screen.
+            try {
+                var n = Application.Storage.getValue("bgCount");
+                Application.Storage.setValue("bgCount", (n != null ? n : 0) + 1);
+                var h = data["how"];
+                Application.Storage.setValue("bgHow", (h != null) ? h.toString() : "?");
+            } catch (e) {
+            }
             pendingAlert = data["alert"];
             if (uiReady) {
                 showPendingAlert("prompt");
