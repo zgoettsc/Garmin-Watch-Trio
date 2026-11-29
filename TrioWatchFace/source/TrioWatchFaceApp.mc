@@ -18,6 +18,10 @@ class TrioWatchFaceApp extends Application.AppBase {
 
     // Result of the most recent poll: 0 = ok, otherwise the HTTP status
     // or Connect IQ error code.  Shown next to the data age when non-zero.
+    // True only in the background-service copy of this class.  The
+    // watch face and the background service each run their own instance.
+    var isBackground = false;
+
     var lastError = 0;
 
     // When the last poll came back (success or failure), and how many
@@ -44,9 +48,9 @@ class TrioWatchFaceApp extends Application.AppBase {
             lastReceiveTime = rxTime;
         }
 
-        // Poll Nightscout every 5 minutes (minimum interval for watch faces).
-        // The background service fetches glucose + devicestatus via HTTP.
-        armPoll();
+        // The 5-minute poll is NOT registered here: onStart() also runs
+        // each time the background service starts.  It is registered in
+        // getInitialView(), which only the watch face itself runs.
     }
 
     // (Re-)arm the 5-minute Nightscout poll.  Safe to call repeatedly:
@@ -60,27 +64,29 @@ class TrioWatchFaceApp extends Application.AppBase {
     }
 
     function onStop(state) {
-        // Do NOT delete the temporal event here.
-        //
-        // This class is annotated (:background), so the system runs
-        // onStart()/onStop() for the background service process as well
-        // as for the watch face itself.  Every 5-minute poll therefore
-        // ended with onStop() -> deleteTemporalEvent(), cancelling the
-        // next poll.  Polling only resumed if onBackgroundData() happened
-        // to re-register afterwards, or when the face was restarted
-        // (re-selecting the face), which is why the data went stale for
-        // hours and then "caught up".
-        //
-        // The registration is tied to this app: the system drops it when
-        // another watch face is selected, so no clean-up is needed.
+        // onStop() runs both when the watch face closes and every time the
+        // background service finishes a poll.  Deleting the poll from the
+        // background copy cancels the next poll (the original bug), so
+        // only the watch face itself may delete it.  Deleting it when the
+        // face closes means the next time the face opens and registers,
+        // a poll runs straight away if the last one was over 5 minutes ago.
+        if (!isBackground) {
+            try {
+                Background.deleteTemporalEvent();
+            } catch (e) {
+            }
+        }
     }
 
     function getInitialView() {
+        // Runs only for the watch face, never for the background service.
+        armPoll();
         return [ new TrioWatchFaceView() ];
     }
 
     // Return the background service delegate
     function getServiceDelegate() {
+        isBackground = true;
         return [ new TrioServiceDelegate() ];
     }
 

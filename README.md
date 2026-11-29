@@ -24,6 +24,8 @@ since the last failed attempt.
 
 | Code | Meaning |
 |---|---|
+| `Bad address` | `NS_URL` in `Secrets.mc` is not a usable `https://` address (for example `http://`, a typo, or a space) |
+| `E-300` | The phone could not get an answer: usually a wrong address, or Garmin Connect not running |
 | `E401` | Nightscout rejected the token |
 | `E404` | Wrong site address |
 | `E-104` | Phone not connected over Bluetooth |

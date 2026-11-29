@@ -45,6 +45,9 @@ class TrioWatchFaceView extends WatchUi.WatchFace {
             if (attAge < 0) { attAge = 0; }
             dateStr = "E" + app.lastError.toString() + " x" + app.failCount.toString()
                 + " " + attAge.toString() + "m";
+            if (app.lastError == -9001) {
+                dateStr = "Bad address";   // fix NS_URL in Secrets.mc
+            }
         }
         dc.drawText(cx, 40, Graphics.FONT_XTINY, dateStr,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
