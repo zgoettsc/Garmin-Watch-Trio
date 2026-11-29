@@ -30,10 +30,12 @@ class TrioServiceDelegate extends System.ServiceDelegate {
             // The token goes straight into the address (the same request
             // that works from a browser); a trailing slash on the site
             // address is tolerated.
-            var base = Secrets.NS_URL;
-            var len = base.length();
-            if (len > 0 && base.substring(len - 1, len).equals("/")) {
-                base = base.substring(0, len - 1);
+            var base = cleanAddress(Secrets.NS_URL);
+            if (base == null) {
+                // The address in Secrets.mc cannot work (see cleanAddress).
+                // Say so instead of letting the phone time out on it.
+                Background.exit({ "err" => -9001 });
+                return;
             }
             var url = base + "/pebble";
             if (Secrets.NS_TOKEN.length() > 0) {
@@ -53,6 +55,31 @@ class TrioServiceDelegate extends System.ServiceDelegate {
             // temporal-event registration for an unresponsive service.
             Background.exit({ "err" => -9999 });
         }
+    }
+
+    // Tidy the site address from Secrets.mc and reject one that cannot
+    // work.  Returns null when the address is unusable.
+    //  - a doubled "https://https://" is repaired
+    //  - trailing slashes are dropped
+    //  - it must start with "https://": Garmin Connect on iOS refuses
+    //    plain http, which shows up as a timeout (-300), not an error
+    //  - no spaces, and no second "://" further along
+    function cleanAddress(addr as Lang.String) as Lang.String or Null {
+        var a = addr;
+        while (a.length() > 16 && a.substring(0, 16).equals("https://https://")) {
+            a = a.substring(8, a.length());
+        }
+        while (a.length() > 0 && a.substring(a.length() - 1, a.length()).equals("/")) {
+            a = a.substring(0, a.length() - 1);
+        }
+        if (a.length() < 12 || !a.substring(0, 8).equals("https://")) {
+            return null;
+        }
+        var rest = a.substring(8, a.length());
+        if (rest.find("://") != null || rest.find(" ") != null || rest.find(".") == null) {
+            return null;
+        }
+        return a;
     }
 
     function onReceive(code as Lang.Number, data as Lang.Dictionary or Lang.String or Null) as Void {
