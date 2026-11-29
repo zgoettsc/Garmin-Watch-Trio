@@ -57,9 +57,9 @@ class TrioLogApp extends Application.AppBase {
         } catch (e) {
             regError = true;
         }
-        // Diagnostics: a 5-minute tick to prove the background service runs.
+        // An earlier diagnostics build registered a 5-minute tick; remove it.
         try {
-            Background.registerForTemporalEvent(new Time.Duration(300));
+            Background.deleteTemporalEvent();
         } catch (e) {
         }
         requestStatus();

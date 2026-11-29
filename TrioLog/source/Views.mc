@@ -278,31 +278,23 @@ class LinkView extends WatchUi.View {
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         // Diagnostics for alerts received while the app was closed.
         //   R+/R-/R!  phone-message wake registered / not / registration failed
-        //   t  background runs on the 5-minute tick
         //   m  background runs for a message from Trio
         //   d  alerts handed back to the app
         var v = System.getDeviceSettings().monkeyVersion;
-        var nT = null; var nM = null; var nD = null; var how = null;
+        var nM = null; var nD = null;
         var reg = "R?";
         try {
-            nT = Application.Storage.getValue("bgT");
             nM = Application.Storage.getValue("bgM");
             nD = Application.Storage.getValue("bgCount");
-            how = Application.Storage.getValue("bgHow");
             reg = app.regError ? "R!" : (Background.getPhoneAppMessageEventRegistered() ? "R+" : "R-");
         } catch (e) {
         }
         var diag = v[0].toString() + "." + v[1].toString()
-            + ((Toybox has :Notifications) ? " N+ " : " N- ") + reg
-            + " t" + ((nT != null) ? nT.toString() : "0")
+            + " " + reg
             + " m" + ((nM != null) ? nM.toString() : "0")
             + " d" + ((nD != null) ? nD.toString() : "0");
         dc.drawText(cx, h * 0.78, Graphics.FONT_XTINY, diag,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        if (how != null) {
-            dc.drawText(cx, h * 0.86, Graphics.FONT_XTINY, how.toString(),
-                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        }
     }
 }
 
