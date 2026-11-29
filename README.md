@@ -68,3 +68,15 @@ Device, pick `TrioLog/monkey.jungle` if asked), copy the `.prg` to
 `GARMIN/APPS`. Needs the Trio build that knows this app
 (ID `B0029D6D-F178-4B8D-9A48-7CD23EBAE78D`). To open it quickly, assign it
 to a hot key on the watch (Settings > System > Hot Keys).
+
+### Alerts from Trio (test stage)
+
+Trio can send the app an alert with a level from 1 to 3.
+- **App open:** the alert screen appears at once and the watch vibrates in
+  the pattern for that level.
+- **App closed:** a background service receives it and asks the watch to
+  show its "open Trio Log?" prompt. Opening the app from the prompt shows
+  the alert and plays the vibration. (A background service cannot vibrate
+  or draw by itself.)
+The app must have been opened once after installing, so the background
+service is registered.

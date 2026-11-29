@@ -1,4 +1,5 @@
 using Toybox.Application;
+using Toybox.Background;
 using Toybox.Communications;
 using Toybox.Lang;
 using Toybox.System;
@@ -16,6 +17,7 @@ using Toybox.WatchUi;
 //   phone -> watch   [ {sgv, delta, direction, iob, cob, glucoseDate, ...} ]   current numbers
 //                    {ack:id, ok:true|false, text:"..."}   result of a log
 //                    {pong:id}                             link check reply
+(:background)
 class TrioLogApp extends Application.AppBase {
 
     var state = null;            // latest numbers from Trio (Dictionary) or null
@@ -25,6 +27,11 @@ class TrioLogApp extends Application.AppBase {
     var resultText = "";         // what the result screen shows
     var resultDone = false;      // true once acked or failed
     var lastPingMs = -1;
+    var pendingAlert = null;     // alert waiting to be shown (Dictionary)
+    var uiReady = false;         // true once the status screen is up
+    var alertLevel = 1;
+    var alertText = "";
+    var alertTime = 0;
     var menusOpen = 0;           // menus under the result screen
     private var counter = 0;
 
@@ -32,16 +39,60 @@ class TrioLogApp extends Application.AppBase {
         AppBase.initialize();
     }
 
+    // onStart() also runs when the background service wakes for an alert,
+    // so nothing that needs the screen or the live phone link goes here.
     function onStart(st) {
-        Communications.registerForPhoneAppMessages(method(:onPhone));
-        requestStatus();
     }
 
     function onStop(st) {
     }
 
+    // Runs only when the app itself is opened.
     function getInitialView() {
+        Communications.registerForPhoneAppMessages(method(:onPhone));
+        // Let Trio reach the watch when this app is closed (alerts).
+        try {
+            Background.registerForPhoneAppMessageEvent();
+        } catch (e) {
+        }
+        requestStatus();
         return [ new StatusView(), new StatusDelegate() ];
+    }
+
+    // Background service: receives Trio's messages while the app is closed.
+    function getServiceDelegate() {
+        return [ new LogServiceDelegate() ];
+    }
+
+    // An alert that arrived while the app was closed is handed over here
+    // when the app is opened (for example from the wake prompt).
+    function onBackgroundData(data) {
+        if (data instanceof Lang.Dictionary && data.hasKey("alert")) {
+            pendingAlert = data["alert"];
+            if (uiReady) {
+                showPendingAlert("prompt");
+            }
+        }
+    }
+
+    // Show the waiting alert, vibrate by its level, and tell Trio it was seen.
+    function showPendingAlert(how as Lang.String) as Void {
+        var a = pendingAlert;
+        if (!(a instanceof Lang.Dictionary)) { return; }
+        pendingAlert = null;
+        var lvl = a["level"];
+        alertLevel = (lvl != null && !(lvl instanceof Lang.String)) ? lvl.toNumber() : 1;
+        var t = a["text"];
+        alertText = (t != null) ? t.toString() : "Alert";
+        alertTime = Time.now().value();
+        Alerts.buzz(alertLevel);
+        WatchUi.pushView(new AlertView(), new AlertDelegate(), WatchUi.SLIDE_IMMEDIATE);
+        var id = a["id"];
+        try {
+            Communications.transmit({ "type" => "alertSeen", "id" => (id != null ? id.toString() : ""), "how" => how },
+                null, new QuietListener());
+        } catch (e) {
+        }
     }
 
     function newId() as Lang.String {
@@ -86,6 +137,12 @@ class TrioLogApp extends Application.AppBase {
 
     function onPhone(msg as Communications.PhoneAppMessage) as Void {
         var d = msg.data;
+        if (d instanceof Lang.Dictionary && "alert".equals(d["type"])) {
+            // App is open: show it straight away.
+            pendingAlert = d;
+            showPendingAlert("open");
+            return;
+        }
         if (d instanceof Lang.Array && d.size() > 0 && d[0] instanceof Lang.Dictionary) {
             state = d[0];
             stateTime = Time.now().value();

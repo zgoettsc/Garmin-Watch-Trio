@@ -35,6 +35,11 @@ class StatusView extends WatchUi.View {
     function onShow() as Void {
         _timer = new Timer.Timer();
         _timer.start(method(:tick), 15000, true);
+        var app = getApp();
+        app.uiReady = true;
+        if (app.pendingAlert != null) {
+            app.showPendingAlert("prompt");
+        }
     }
 
     function onHide() as Void {
@@ -300,4 +305,37 @@ class LinkDelegate extends WatchUi.BehaviorDelegate {
     function onPreviousPage() as Lang.Boolean {
         return onNextPage();
     }
+}
+
+// ── Alert screen ───────────────────────────────────────────────────────────
+class AlertView extends WatchUi.View {
+    function initialize() { View.initialize(); }
+
+    function onUpdate(dc as Graphics.Dc) as Void {
+        var app = getApp();
+        var cx = dc.getWidth() / 2;
+        var h = dc.getHeight();
+        var color = Graphics.COLOR_YELLOW;
+        if (app.alertLevel == 2) { color = Graphics.COLOR_ORANGE; }
+        if (app.alertLevel >= 3) { color = Graphics.COLOR_RED; }
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
+        dc.clear();
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.28, Graphics.FONT_MEDIUM, "LEVEL " + app.alertLevel.toString(),
+            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.50, Graphics.FONT_SMALL, app.alertText,
+            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.74, Graphics.FONT_XTINY, "any button = dismiss",
+            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+}
+
+class AlertDelegate extends WatchUi.BehaviorDelegate {
+    function initialize() { BehaviorDelegate.initialize(); }
+    function onSelect() as Lang.Boolean { WatchUi.popView(WatchUi.SLIDE_IMMEDIATE); return true; }
+    function onBack() as Lang.Boolean { WatchUi.popView(WatchUi.SLIDE_IMMEDIATE); return true; }
+    function onNextPage() as Lang.Boolean { return onSelect(); }
+    function onPreviousPage() as Lang.Boolean { return onSelect(); }
 }
