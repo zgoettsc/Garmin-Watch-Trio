@@ -146,7 +146,7 @@ class AlertSnoozeDelegate extends WatchUi.Menu2InputDelegate {
         if (minutes == -1) {
             app.sendLog({ "type" => "alertAck", "kind" => _kind }, "Sending...", 3);
         } else {
-            if (_kind.equals("high")) { app.highHandled = (minutes > 0); }
+            if (_kind.equals("high")) { app.highHandled = (minutes != 0); }
             app.sendLog({ "type" => "alertSnooze", "kind" => _kind, "minutes" => minutes }, "Sending...", 3);
         }
     }
