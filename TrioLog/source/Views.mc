@@ -314,18 +314,9 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
         if (id == :rescue) {
-            var m = new WatchUi.Menu2({ :title => "Rescue carbs" });
-            m.addItem(new WatchUi.MenuItem("10 g", null, 10, null));
-            m.addItem(new WatchUi.MenuItem("15 g", null, 15, null));
-            m.addItem(new WatchUi.MenuItem("20 g", null, 20, null));
-            m.addItem(new WatchUi.MenuItem("30 g", null, 30, null));
-            WatchUi.pushView(m, new RescueMenuDelegate(), WatchUi.SLIDE_LEFT);
+            LogMenus.pushRescue();
         } else if (id == :ate) {
-            var m2 = new WatchUi.Menu2({ :title => "Ate: size" });
-            m2.addItem(new WatchUi.MenuItem("Small", null, "small", null));
-            m2.addItem(new WatchUi.MenuItem("Medium", null, "medium", null));
-            m2.addItem(new WatchUi.MenuItem("Large", null, "large", null));
-            WatchUi.pushView(m2, new SizeMenuDelegate(), WatchUi.SLIDE_LEFT);
+            LogMenus.pushSize();
         } else if (id == :noteat) {
             getApp().sendLog({ "type" => "noteat" }, "Sending...", 1, false);
         } else if (id == :overrides) {
@@ -334,6 +325,50 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
             AlertsMenu.open();
         } else if (id == :link) {
             WatchUi.pushView(new LinkView(), new LinkDelegate(), WatchUi.SLIDE_LEFT);
+        }
+    }
+}
+
+// The rescue and "Ate" menus, shared by the main menu and the "Did you eat?" menu.
+module LogMenus {
+    function pushRescue() as Void {
+        var m = new WatchUi.Menu2({ :title => "Rescue carbs" });
+        m.addItem(new WatchUi.MenuItem("10 g", null, 10, null));
+        m.addItem(new WatchUi.MenuItem("15 g", null, 15, null));
+        m.addItem(new WatchUi.MenuItem("20 g", null, 20, null));
+        m.addItem(new WatchUi.MenuItem("30 g", null, 30, null));
+        WatchUi.pushView(m, new RescueMenuDelegate(), WatchUi.SLIDE_LEFT);
+    }
+
+    function pushSize() as Void {
+        var m = new WatchUi.Menu2({ :title => "Ate: size" });
+        m.addItem(new WatchUi.MenuItem("Small", null, "small", null));
+        m.addItem(new WatchUi.MenuItem("Medium", null, "medium", null));
+        m.addItem(new WatchUi.MenuItem("Large", null, "large", null));
+        WatchUi.pushView(m, new SizeMenuDelegate(), WatchUi.SLIDE_LEFT);
+    }
+
+    // "Did you eat?": shown in place of the alert screen when START is pressed on it.
+    function riseMenu() {
+        var m = new WatchUi.Menu2({ :title => "Did you eat?" });
+        m.addItem(new WatchUi.MenuItem("Ate", "size, speed, when", :ate, null));
+        m.addItem(new WatchUi.MenuItem("Didn't eat", "label only", :noteat, null));
+        m.addItem(new WatchUi.MenuItem("Rescue carbs", "not counted or dosed", :rescue, null));
+        return m;
+    }
+}
+
+// Same choices as the main menu's logging entries; one menu deep, like the main menu.
+class RiseMenuDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() { Menu2InputDelegate.initialize(); }
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        if (id == :ate) {
+            LogMenus.pushSize();
+        } else if (id == :rescue) {
+            LogMenus.pushRescue();
+        } else if (id == :noteat) {
+            getApp().sendLog({ "type" => "noteat" }, "Sending...", 1, false);
         }
     }
 }
@@ -367,8 +402,31 @@ class SpeedMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
     function onSelect(item as WatchUi.MenuItem) as Void {
         var speed = item.getId();
-        Confirm.ask("Ate: " + _size.toString(), speed.toString() + ", label only",
-            { "type" => "ate", "size" => _size, "speed" => speed }, "Sending...", 3);
+        var m = new WatchUi.Menu2({ :title => "Ate: when" });
+        m.addItem(new WatchUi.MenuItem("Just now", null, 0, null));
+        m.addItem(new WatchUi.MenuItem("15 min ago", null, 15, null));
+        m.addItem(new WatchUi.MenuItem("30 min ago", null, 30, null));
+        m.addItem(new WatchUi.MenuItem("45 min ago", null, 45, null));
+        m.addItem(new WatchUi.MenuItem("60 min ago", null, 60, null));
+        WatchUi.pushView(m, new WhenMenuDelegate(_size, speed), WatchUi.SLIDE_LEFT);
+    }
+}
+
+// Last step of "Ate": when. Four menus are open under the confirm screen
+// (main or "Did you eat?", size, speed, when).
+class WhenMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _size;
+    private var _speed;
+    function initialize(size, speed) {
+        Menu2InputDelegate.initialize();
+        _size = size;
+        _speed = speed;
+    }
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var ago = item.getId();
+        var when = (ago == 0) ? "now" : (ago.toString() + " min ago");
+        Confirm.ask("Ate: " + _size.toString(), _speed.toString() + ", " + when + ", label only",
+            { "type" => "ate", "size" => _size, "speed" => _speed, "ago" => ago }, "Sending...", 4);
     }
 }
 
@@ -541,6 +599,11 @@ class AlertView extends WatchUi.View {
         var head = "LEVEL " + app.alertLevel.toString();
         if (app.alertKind.equals("high")) { head = "HIGH"; }
         if (app.alertKind.equals("low")) { head = "LOW  " + head; }
+        var isRise = app.alertKind.equals("rise");
+        if (isRise) {
+            head = "RISING";
+            color = 0x00AAFF;
+        }
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
@@ -556,7 +619,7 @@ class AlertView extends WatchUi.View {
         dc.drawText(cx, h * 0.50, Graphics.FONT_SMALL, text,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.74, Graphics.FONT_XTINY, "any button = got it",
+        dc.drawText(cx, h * 0.74, Graphics.FONT_XTINY, isRise ? "START = answer   BACK = skip" : "any button = got it",
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }
@@ -565,11 +628,27 @@ class AlertView extends WatchUi.View {
 class AlertDelegate extends WatchUi.BehaviorDelegate {
     function initialize() { BehaviorDelegate.initialize(); }
     function onSelect() as Lang.Boolean {
-        getApp().ackAlert();
+        var app = getApp();
+        if (app.alertKind.equals("rise")) {
+            // A question, not an alarm: START opens the answers in this screen's place.
+            app.alertShowing = false;
+            WatchUi.switchToView(LogMenus.riseMenu(), new RiseMenuDelegate(), WatchUi.SLIDE_IMMEDIATE);
+            return true;
+        }
+        app.ackAlert();
         WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         return true;
     }
-    function onBack() as Lang.Boolean { return onSelect(); }
+    function onBack() as Lang.Boolean {
+        var app = getApp();
+        if (app.alertKind.equals("rise")) {
+            // Skipped: nothing is sent, and Trio will not ask again for this rise.
+            app.alertShowing = false;
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+            return true;
+        }
+        return onSelect();
+    }
     function onNextPage() as Lang.Boolean { return onSelect(); }
     function onPreviousPage() as Lang.Boolean { return onSelect(); }
 }
