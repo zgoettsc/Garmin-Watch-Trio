@@ -750,11 +750,9 @@ class AlertView extends WatchUi.View {
         if (app.alertLevel == 2) { color = 0xFF5500; }
         if (app.alertLevel >= 3) { color = 0xFF0000; }
         var head = "LEVEL " + app.alertLevel.toString();
-        var hint = "any button = close";
-        var hintShort = "any button";
-        if (isLow) { head = "LOW  " + head; hint = "START respond  BACK later"; hintShort = "START respond"; }
-        if (isHigh) { head = "HIGH"; color = 0xAA00FF; hint = "START quiet  BACK got it"; hintShort = "START quiet"; }
-        if (isRise) { head = "RISING"; color = 0x00AAFF; hint = "START answer  BACK skip"; hintShort = "START answer"; }
+        if (isLow) { head = "LOW  " + head; }
+        if (isHigh) { head = "HIGH"; color = 0xAA00FF; }
+        if (isRise) { head = "RISING"; color = 0x00AAFF; }
 
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
@@ -869,11 +867,6 @@ class AlertView extends WatchUi.View {
             dc.fillCircle(lx, ly, 4);
         }
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        // "1h" and "now" sit at the ends of the IOB / COB row, under the graph's corners.
-        dc.drawText(x0, h * 0.785, Graphics.FONT_XTINY, "1h", VL);
-        dc.drawText(x1, h * 0.785, Graphics.FONT_XTINY, "now",
-            Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
-
         // Insulin and carbs on board, in the main screen's colours.
         var iob = (s != null) ? s["iob"] : null;
         var cob = (s != null) ? s["cob"] : null;
@@ -884,15 +877,30 @@ class AlertView extends WatchUi.View {
         dc.setColor(0xFF5500, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx + w * 0.13, h * 0.785, Graphics.FONT_XTINY, cobText, VC);
 
-        // The screen is round: this low down there is less width. Use the short
-        // wording if the full hint would run into the ring.
-        var hy = h * 0.87;
-        var rr = w / 2 - pen - 4;
-        var dy = hy - h / 2;
-        var room = 2 * Math.sqrt(rr * rr - dy * dy) - 8;
-        if (dc.getTextWidthInPixels(hint, Graphics.FONT_XTINY) > room) { hint = hintShort; }
+        // How fresh the reading is, as on the main screen: a green dot and the age
+        // while data is arriving from Trio, a red X once it is 10 minutes old.
+        // (No button hints: START acts, BACK does not, on every alert.)
+        var age = -1;
+        if (app.stateTime > 0) {
+            age = Time.now().value() - app.stateTime;
+            if (age < 0) { age = 0; }
+        }
+        var fy = h * 0.875;
+        var ageStr = "--";
+        if (age >= 0) {
+            ageStr = (age < 60) ? "now" : ((age / 60).toString() + "m");
+        }
+        var wAge = dc.getTextWidthInPixels(ageStr, Graphics.FONT_XTINY);
+        var fx = cx - (10 + 6 + wAge) / 2;
+        if (age >= 0 && age < 600) {
+            dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(fx + 5, fy, 4);
+        } else {
+            dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(fx + 5, fy, Graphics.FONT_XTINY, "X", VC);
+        }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, hy, Graphics.FONT_XTINY, hint, VC);
+        dc.drawText(fx + 16, fy, Graphics.FONT_XTINY, ageStr, VL);
     }
 }
 
