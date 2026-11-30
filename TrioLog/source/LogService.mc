@@ -2,15 +2,17 @@ using Toybox.Application;
 using Toybox.Background;
 using Toybox.Communications;
 using Toybox.Lang;
-using Toybox.Notifications;
 using Toybox.System;
 
 // Runs for a moment when Trio sends a message while the app is closed.
-// A background service cannot vibrate or draw, so for an alert it posts a
-// watch notification (Connect IQ 5.1 and later), which is what gets the
-// wearer's attention. On older firmware it falls back to the "open the
-// app?" prompt. Either way the alert is kept for the app to show when it
-// opens, together with a note of which route was tried and how it went.
+//
+// A background service cannot vibrate or draw. Two ways of getting the
+// wearer's attention from here were tried on an Enduro 2 (Connect IQ 5.2)
+// and neither worked: Background.requestApplicationWake() showed nothing,
+// and Notifications.showNotification() ended the run without showing
+// anything. So the buzz for a closed-app alert comes from the iPhone
+// notification that Trio posts and the watch mirrors. This service only
+// keeps the alert so the app can show it, with its level, when opened.
 (:background)
 class LogServiceDelegate extends System.ServiceDelegate {
 
@@ -18,9 +20,6 @@ class LogServiceDelegate extends System.ServiceDelegate {
         ServiceDelegate.initialize();
     }
 
-    // Diagnostics: count each kind of background run where the Link check
-    // screen can show it. Written straight to storage so the count survives
-    // even if the run dies before it can hand anything back.
     function bump(key as Lang.String) as Void {
         try {
             var n = Application.Storage.getValue(key);
@@ -29,48 +28,11 @@ class LogServiceDelegate extends System.ServiceDelegate {
         }
     }
 
-    function note(s as Lang.String) as Void {
-        try {
-            Application.Storage.setValue("bgHow", s);
-        } catch (e) {
-        }
-    }
-
-    // Every 5 minutes: proves the background service runs at all.
-    function onTemporalEvent() as Void {
-        bump("bgT");
-        Background.exit(null);
-    }
-
     function onPhoneAppMessage(msg as Communications.PhoneAppMessage) as Void {
         bump("bgM");
         var d = msg.data;
         if (d instanceof Lang.Dictionary && "alert".equals(d["type"])) {
-            var text = d["text"];
-            var s = (text != null) ? text.toString() : "Trio alert";
-            var lvl = d["level"];
-            var title = "Trio level " + ((lvl != null) ? lvl.toString() : "?");
-            var how = "none";
-            note("started");
-            if (Toybox has :Notifications) {
-                note("notif call");
-                try {
-                    Notifications.showNotification(title, s, { :dismissPrevious => true });
-                    how = "notif ok";
-                } catch (e) {
-                    how = "notif err";
-                }
-            }
-            if (!how.equals("notif ok")) {
-                try {
-                    Background.requestApplicationWake(s);
-                    how = how + " wake ok";
-                } catch (e) {
-                    how = how + " wake err";
-                }
-            }
-            note(how);
-            Background.exit({ "alert" => d, "how" => how });
+            Background.exit({ "alert" => d });
             return;
         }
         Background.exit(null);
