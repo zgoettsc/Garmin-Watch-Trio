@@ -108,7 +108,7 @@ class AlertsMenuDelegate extends WatchUi.Menu2InputDelegate {
                 m.addItem(new WatchUi.MenuItem("Quiet " + h.toString() + " h", null, h * 60, null));
             }
             m.addItem(new WatchUi.MenuItem("Cancel snooze", "alert again as usual", 0, null));
-            WatchUi.pushView(m, new AlertSnoozeDelegate("high"), WatchUi.SLIDE_LEFT);
+            WatchUi.pushView(m, new AlertSnoozeDelegate("high", 3), WatchUi.SLIDE_LEFT);
         } else if (id == :low) {
             var m2 = new WatchUi.Menu2({ :title => "Low alerts" });
             m2.addItem(new WatchUi.MenuItem("Acknowledge", "hold-off from settings", -1, null));
@@ -116,7 +116,7 @@ class AlertsMenuDelegate extends WatchUi.Menu2InputDelegate {
             m2.addItem(new WatchUi.MenuItem("Quiet 15 min", null, 15, null));
             m2.addItem(new WatchUi.MenuItem("Quiet 20 min", null, 20, null));
             m2.addItem(new WatchUi.MenuItem("Quiet 30 min", "longest allowed", 30, null));
-            WatchUi.pushView(m2, new AlertSnoozeDelegate("low"), WatchUi.SLIDE_LEFT);
+            WatchUi.pushView(m2, new AlertSnoozeDelegate("low", 3), WatchUi.SLIDE_LEFT);
         } else if (id == :settings) {
             var hs = AlertsMenu.setting("highStepOn", true) == true
                 ? (AlertsMenu.setting("highStep", 50).toString() + " mg/dL") : "off";
@@ -135,19 +135,23 @@ class AlertsMenuDelegate extends WatchUi.Menu2InputDelegate {
 // Snooze choices for one kind of alert. Menus under the result: main, alerts, this one.
 class AlertSnoozeDelegate extends WatchUi.Menu2InputDelegate {
     private var _kind;
-    function initialize(kind) {
+    private var _menus;
+    // menus = how many menus are open including this one (3 from the Alerts
+    // page, 1 when opened straight from an alert).
+    function initialize(kind, menus) {
         Menu2InputDelegate.initialize();
         _kind = kind;
+        _menus = menus;
     }
     function onSelect(item as WatchUi.MenuItem) as Void {
         var minutes = item.getId();
         var app = getApp();
         app.alertsMenu = null;
         if (minutes == -1) {
-            app.sendLog({ "type" => "alertAck", "kind" => _kind }, "Sending...", 3, false);
+            app.sendLog({ "type" => "alertAck", "kind" => _kind }, "Sending...", _menus, false);
         } else {
             if (_kind.equals("high")) { app.highHandled = (minutes != 0); }
-            app.sendLog({ "type" => "alertSnooze", "kind" => _kind, "minutes" => minutes }, "Sending...", 3, false);
+            app.sendLog({ "type" => "alertSnooze", "kind" => _kind, "minutes" => minutes }, "Sending...", _menus, false);
         }
     }
 }
