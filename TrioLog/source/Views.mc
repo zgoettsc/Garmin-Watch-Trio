@@ -29,9 +29,10 @@ module Alerts {
     }
 }
 
-// ── Main screen: the same layout as the Trio watch face ───────────────────
-// Kept identical to TrioWatchFace/source/TrioWatchFaceView.mc (same fonts,
-// positions and colours) so the app can be left open in place of the face.
+// ── Main screen ────────────────────────────────────────────────────────────
+// "Time over glucose" (design A, chosen 2026-11-29): large clock, a glucose
+// line, IOB / COB, and a status ring. Colours and the trend arrows follow the
+// Trio watch face so the two read the same way.
 class StatusView extends WatchUi.View {
     private var _timer = null;
     private var _ticks = 0;
@@ -77,10 +78,17 @@ class StatusView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
+    // Layout "time over glucose": a large clock, then one line with glucose,
+    // arrow and change, then IOB / COB, then link, data age and battery.
+    // Positions are fractions of the screen so other round sizes work too;
+    // the clock takes the largest number font that fits the width.
     function onUpdate(dc as Graphics.Dc) as Void {
         var app = getApp();
         var width = dc.getWidth();
+        var h = dc.getHeight();
         var cx = width / 2;
+        var VC = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        var VL = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
 
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
@@ -88,23 +96,21 @@ class StatusView extends WatchUi.View {
         var s = app.state;
 
         // ── Ring: marks this as the app (the watch face has none) and shows the
-        // alert state by colour. Open across the bottom third so it clears the
-        // link dot, the battery and the data-age line. Level 3 is drawn thicker.
+        // alert state by colour. Level 3 is drawn thicker.
         var ring = app.ringColor();
-        var pen = (ring == 0xFF0000) ? 8 : 5;
+        var pen = (ring == 0xFF0000) ? 9 : 6;
         dc.setColor(ring, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(pen);
-        dc.drawArc(cx, dc.getHeight() / 2, width / 2 - pen / 2 - 1, Graphics.ARC_COUNTER_CLOCKWISE, 332, 208);
+        dc.drawCircle(cx, h / 2, width / 2 - pen / 2 - 1);
         dc.setPenWidth(1);
 
-        // ── Zone 1: Date ──
+        // ── Date ──
         var info = Gregorian.info(Time.now(), Time.FORMAT_MEDIUM);
         var dateStr = info.day_of_week + " " + info.month + " " + info.day;
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, 40, Graphics.FONT_XTINY, dateStr,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx, h * 0.15, Graphics.FONT_XTINY, dateStr, VC);
 
-        // ── Zone 2: Time ──
+        // ── Time: the largest element ──
         var clock = System.getClockTime();
         var hours = clock.hour;
         if (!System.getDeviceSettings().is24Hour) {
@@ -112,73 +118,74 @@ class StatusView extends WatchUi.View {
             if (hours == 0) { hours = 12; }
         }
         var timeStr = hours.toString() + ":" + clock.min.format("%02d");
+        var timeFont = Graphics.FONT_NUMBER_THAI_HOT;
+        var room = width - 44;   // keeps the digits inside the ring
+        if (dc.getTextWidthInPixels(timeStr, timeFont) > room) { timeFont = Graphics.FONT_NUMBER_HOT; }
+        if (dc.getTextWidthInPixels(timeStr, timeFont) > room) { timeFont = Graphics.FONT_NUMBER_MEDIUM; }
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, 82, Graphics.FONT_NUMBER_HOT, timeStr,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx, h * 0.35, timeFont, timeStr, VC);
 
-        // ── Zone 3: BG + trend arrow ──
+        // ── Divider ──
+        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawLine(width * 0.22, h * 0.535, width * 0.78, h * 0.535);
+
+        // ── Glucose line: number, arrow, change, centred as one group ──
         var sgv = (s != null) ? s["sgv"] : null;
         var bgText = (sgv != null) ? sgv.toString() : "--";
+        // Number fonts only hold digits, so the placeholder uses a text font.
+        var bgFont = (sgv != null) ? Graphics.FONT_NUMBER_MILD : Graphics.FONT_LARGE;
         var bgColor = bgColorFor(sgv);
-        dc.setColor(bgColor, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, 145, Graphics.FONT_LARGE, bgText,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        var bgHalf = dc.getTextWidthInPixels(bgText, Graphics.FONT_LARGE) / 2;
-        var dir = (s != null) ? s["direction"] : null;
-        drawTrendArrow(dc, cx + bgHalf + 16, 145, (dir != null) ? dir.toString() : null, bgColor);
-
-        // ── Zone 4: Delta ──
         var dText = "--";
         var delta = (s != null) ? s["delta"] : null;
         if (delta != null && !(delta instanceof Lang.String)) {
             var n = delta.toNumber();
             dText = (n >= 0 ? "+" : "") + n.toString();
         }
+        var dir = (s != null) ? s["direction"] : null;
+        var wBg = dc.getTextWidthInPixels(bgText, bgFont);
+        var wDelta = dc.getTextWidthInPixels(dText, Graphics.FONT_SMALL);
+        var arrowW = 28;
+        var gap = 8;
+        var rowY = h * 0.655;
+        var x = cx - (wBg + gap + arrowW + gap + wDelta) / 2;
+        dc.setColor(bgColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, rowY, bgFont, bgText, VL);
+        drawTrendArrow(dc, x + wBg + gap + arrowW / 2, rowY, (dir != null) ? dir.toString() : null, bgColor);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, 185, Graphics.FONT_SMALL, dText,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(x + wBg + gap + arrowW + gap, rowY, Graphics.FONT_SMALL, dText, VL);
 
-        // ── Zone 5: IOB / COB ──
+        // ── IOB / COB ──
         var iob = (s != null) ? s["iob"] : null;
         var cob = (s != null) ? s["cob"] : null;
         var iobText = (iob != null && !(iob instanceof Lang.String)) ? (iob.toFloat().format("%.1f") + "u") : "--";
         var cobText = (cob != null && !(cob instanceof Lang.String)) ? (cob.toFloat().format("%.1f") + "g") : "--";
-        var spacing = width / 5;
         dc.setColor(0x00FFFF, Graphics.COLOR_TRANSPARENT);  // cyan
-        dc.drawText(cx - spacing, 222, Graphics.FONT_TINY, iobText,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx - width * 0.14, h * 0.805, Graphics.FONT_TINY, iobText, VC);
         dc.setColor(0xFF5500, Graphics.COLOR_TRANSPARENT);  // orange
-        dc.drawText(cx + spacing, 222, Graphics.FONT_TINY, cobText,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx + width * 0.14, h * 0.805, Graphics.FONT_TINY, cobText, VC);
 
-        // ── Zone 6: link indicator + battery ──
-        var sp = width / 4;
+        // ── Bottom row: link, data age, battery ──
         var age = -1;
         if (app.stateTime > 0) {
             age = Time.now().value() - app.stateTime;
             if (age < 0) { age = 0; }
         }
+        var by = h * 0.905;
         if (age >= 0 && age < DATA_STALE_SEC) {
             dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(cx - sp, 250, 5);
+            dc.fillCircle(cx - width * 0.14, by, 4);
         } else {
             dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx - sp, 250, Graphics.FONT_XTINY, "X",
-                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(cx - width * 0.14, by, Graphics.FONT_XTINY, "X", VC);
         }
-        var battStr = System.getSystemStats().battery.toNumber().toString() + "%";
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx + sp, 250, Graphics.FONT_XTINY, battStr,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-
-        // ── Zone 7: time since the last data from Trio ──
-        var readAgeStr = "--";
+        var ageStr = "--";
         if (age >= 0) {
-            readAgeStr = (age / 60).toString() + "m ago T";
+            ageStr = (age < 60) ? "now" : ((age / 60).toString() + "m");
         }
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, 272, Graphics.FONT_XTINY, readAgeStr,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx - width * 0.045, by, Graphics.FONT_XTINY, ageStr, VC);
+        var battStr = System.getSystemStats().battery.toNumber().toString() + "%";
+        dc.drawText(cx + width * 0.11, by, Graphics.FONT_XTINY, battStr, VC);
     }
 
     private function bgColorFor(sgv) {
