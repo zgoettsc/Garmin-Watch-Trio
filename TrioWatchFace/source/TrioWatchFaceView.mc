@@ -144,6 +144,14 @@ class TrioWatchFaceView extends WatchUi.WatchFace {
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
+        // "POD" in red between the loop dot and the battery when the pod has to be
+        // changed before tonight. Only known when the data came from Trio directly.
+        if (safeGet(data, "pod") == true) {
+            dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, y, Graphics.FONT_XTINY, "POD",
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+
         // Battery
         var battery = System.getSystemStats().battery;
         var battStr = battery.toNumber().toString() + "%";
