@@ -348,6 +348,28 @@ module LogMenus {
         WatchUi.pushView(m, new SizeMenuDelegate(), WatchUi.SLIDE_LEFT);
     }
 
+    // Low alert: shown in place of the alert screen when START is pressed on it.
+    // Not every low needs more carbs (they may already be on board), so the
+    // first choice acknowledges without logging any.
+    function lowMenu() {
+        var m = new WatchUi.Menu2({ :title => "Low" });
+        m.addItem(new WatchUi.MenuItem("Got it, no carbs", "acknowledge only", :gotit, null));
+        m.addItem(new WatchUi.MenuItem("Rescue 10 g", null, 10, null));
+        m.addItem(new WatchUi.MenuItem("Rescue 15 g", null, 15, null));
+        m.addItem(new WatchUi.MenuItem("Rescue 20 g", null, 20, null));
+        m.addItem(new WatchUi.MenuItem("Rescue 30 g", null, 30, null));
+        return m;
+    }
+
+    // High alert: quiet highs for whole hours, straight from the alert.
+    function highMenu() {
+        var m = new WatchUi.Menu2({ :title => "High: quiet for" });
+        for (var h = 1; h <= 8; h++) {
+            m.addItem(new WatchUi.MenuItem(h.toString() + " h", null, h * 60, null));
+        }
+        return m;
+    }
+
     // "Did you eat?": shown in place of the alert screen when START is pressed on it.
     function riseMenu() {
         var m = new WatchUi.Menu2({ :title => "Did you eat?" });
@@ -355,6 +377,21 @@ module LogMenus {
         m.addItem(new WatchUi.MenuItem("Didn't eat", "label only", :noteat, null));
         m.addItem(new WatchUi.MenuItem("Rescue carbs", "not counted or dosed", :rescue, null));
         return m;
+    }
+}
+
+// Answers to a low alert. Logging a rescue acknowledges the low in Trio; so
+// does "Got it, no carbs". Leaving with BACK does neither, and Trio repeats.
+class LowMenuDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() { Menu2InputDelegate.initialize(); }
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        if (id == :gotit) {
+            getApp().sendLog({ "type" => "alertAck", "kind" => "low" }, "Sending...", 1, false);
+        } else {
+            Confirm.ask("Rescue " + id.toString() + " g", "not counted or dosed",
+                { "type" => "rescue", "grams" => id }, "Sending " + id.toString() + " g...", 1);
+        }
     }
 }
 
@@ -619,35 +656,51 @@ class AlertView extends WatchUi.View {
         dc.drawText(cx, h * 0.50, Graphics.FONT_SMALL, text,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.74, Graphics.FONT_XTINY, isRise ? "START = answer   BACK = skip" : "any button = got it",
+        var hint = "any button = close";
+        if (isRise) { hint = "START = answer   BACK = skip"; }
+        if (app.alertKind.equals("low")) { hint = "START = respond   BACK = later"; }
+        if (app.alertKind.equals("high")) { hint = "START = quiet   BACK = got it"; }
+        dc.drawText(cx, h * 0.74, Graphics.FONT_XTINY, hint,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }
 
-// Any button acknowledges the alert (Trio stops repeating a low) and closes it.
+// Same pattern on every alert: START acts, BACK does not.
+//   low    START = "Got it, no carbs" or a rescue amount (either acknowledges);
+//          BACK = later: not acknowledged, Trio repeats on the next reading
+//   high   START = quiet for 1-8 hours;  BACK = got it
+//   rise   START = Ate / Didn't eat / Rescue;  BACK = skip (recorded as skipped)
 class AlertDelegate extends WatchUi.BehaviorDelegate {
     function initialize() { BehaviorDelegate.initialize(); }
     function onSelect() as Lang.Boolean {
         var app = getApp();
+        app.alertShowing = false;
         if (app.alertKind.equals("rise")) {
-            // A question, not an alarm: START opens the answers in this screen's place.
-            app.alertShowing = false;
             WatchUi.switchToView(LogMenus.riseMenu(), new RiseMenuDelegate(), WatchUi.SLIDE_IMMEDIATE);
-            return true;
+        } else if (app.alertKind.equals("low")) {
+            WatchUi.switchToView(LogMenus.lowMenu(), new LowMenuDelegate(), WatchUi.SLIDE_IMMEDIATE);
+        } else if (app.alertKind.equals("high")) {
+            WatchUi.switchToView(LogMenus.highMenu(), new AlertSnoozeDelegate("high", 1), WatchUi.SLIDE_IMMEDIATE);
+        } else {
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);   // test alert
         }
-        app.ackAlert();
-        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         return true;
     }
     function onBack() as Lang.Boolean {
         var app = getApp();
+        app.alertShowing = false;
         if (app.alertKind.equals("rise")) {
-            // Skipped: nothing is sent, and Trio will not ask again for this rise.
-            app.alertShowing = false;
-            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
-            return true;
+            // Skipped: no label. Trio counts it and will not ask again for this rise.
+            try {
+                Communications.transmit({ "type" => "riseSkip", "id" => app.alertId }, null, new QuietListener());
+            } catch (e) {
+            }
+        } else if (app.alertKind.equals("high")) {
+            app.ackAlert();   // seen: the ring turns blue
         }
-        return onSelect();
+        // A low is left unacknowledged on purpose.
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        return true;
     }
     function onNextPage() as Lang.Boolean { return onSelect(); }
     function onPreviousPage() as Lang.Boolean { return onSelect(); }
