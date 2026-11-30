@@ -33,6 +33,11 @@ class TrioLogApp extends Application.AppBase {
     var alertLevel = 1;
     var alertText = "";
     var alertTime = 0;
+    var alertKind = "";          // "high", "low" or "" (test)
+    var alertId = "";
+    var alertShowing = false;    // the alert screen is up
+    var alerts = null;           // alert status and settings from Trio (Dictionary)
+    var alertsMenu = null;       // the open alerts menu, refreshed when status arrives
     var menusOpen = 0;           // menus under the result screen
     private var counter = 0;
 
@@ -92,17 +97,50 @@ class TrioLogApp extends Application.AppBase {
         var a = pendingAlert;
         if (!(a instanceof Lang.Dictionary)) { return; }
         pendingAlert = null;
+        // An alert kept while the app was closed is only worth showing if it is recent.
+        var ts = a["ts"];
+        if (ts != null && !(ts instanceof Lang.String) && Time.now().value() - ts.toNumber() > 600) {
+            return;
+        }
         var lvl = a["level"];
         alertLevel = (lvl != null && !(lvl instanceof Lang.String)) ? lvl.toNumber() : 1;
         var t = a["text"];
         alertText = (t != null) ? t.toString() : "Alert";
         alertTime = Time.now().value();
-        Alerts.buzz(alertLevel);
-        WatchUi.pushView(new AlertView(), new AlertDelegate(), WatchUi.SLIDE_IMMEDIATE);
+        var k = a["kind"];
+        alertKind = (k != null) ? k.toString() : "";
         var id = a["id"];
+        alertId = (id != null) ? id.toString() : "";
+        Alerts.buzz(alertLevel);
+        // A repeat of an alert that is still on screen updates it instead of stacking screens.
+        if (alertShowing) {
+            WatchUi.requestUpdate();
+        } else {
+            alertShowing = true;
+            WatchUi.pushView(new AlertView(), new AlertDelegate(), WatchUi.SLIDE_IMMEDIATE);
+        }
         try {
-            Communications.transmit({ "type" => "alertSeen", "id" => (id != null ? id.toString() : ""), "how" => how },
+            Communications.transmit({ "type" => "alertSeen", "id" => alertId, "how" => how },
                 null, new QuietListener());
+        } catch (e) {
+        }
+    }
+
+    // A button press on the alert screen: tell Trio the wearer has it.
+    function ackAlert() as Void {
+        alertShowing = false;
+        if (alertKind.equals("")) { return; }
+        try {
+            Communications.transmit({ "type" => "alertAck", "kind" => alertKind, "id" => alertId },
+                null, new QuietListener());
+        } catch (e) {
+        }
+    }
+
+    // Ask Trio for alert status and settings (answer arrives in onPhone).
+    function requestAlerts() as Void {
+        try {
+            Communications.transmit({ "type" => "alerts" }, null, new QuietListener());
         } catch (e) {
         }
     }
@@ -159,6 +197,12 @@ class TrioLogApp extends Application.AppBase {
             state = d[0];
             stateTime = Time.now().value();
         } else if (d instanceof Lang.Dictionary) {
+            if (d.hasKey("alerts") && d["alerts"] instanceof Lang.Dictionary) {
+                alerts = d["alerts"];
+                if (alertsMenu != null) {
+                    AlertsMenu.refresh(alertsMenu);
+                }
+            }
             if (d.hasKey("ack")) {
                 var id = d["ack"];
                 if (pending != null && id != null && pending.equals(id.toString())) {
