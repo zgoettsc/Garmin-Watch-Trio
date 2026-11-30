@@ -38,6 +38,7 @@ class TrioLogApp extends Application.AppBase {
     var alertId = "";
     var alertShowing = false;    // the alert screen is up
     var alerts = null;           // alert status and settings from Trio (Dictionary)
+    var alertsTime = 0;          // when that status last arrived
     var alertsMenu = null;       // the open alerts menu, refreshed when status arrives
     var overrides = null;        // override presets from Trio (Array of Dictionary) or null
     var overrideName = "";       // the override running now, "" when none
@@ -292,6 +293,7 @@ class TrioLogApp extends Application.AppBase {
             }
             if (d.hasKey("alerts") && d["alerts"] instanceof Lang.Dictionary) {
                 alerts = d["alerts"];
+                alertsTime = Time.now().value();
                 if (alertsMenu != null) {
                     AlertsMenu.refresh(alertsMenu);
                 }
