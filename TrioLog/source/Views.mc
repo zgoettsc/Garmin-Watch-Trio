@@ -54,6 +54,7 @@ class StatusView extends WatchUi.View {
         var app = getApp();
         app.uiReady = true;
         app.requestStatus();
+        app.requestAlerts();
         if (app.pendingAlert != null) {
             app.showPendingAlert("prompt");
         }
@@ -70,6 +71,9 @@ class StatusView extends WatchUi.View {
         if (_ticks % 4 == 0) {
             getApp().requestStatus();
         }
+        if (_ticks % 4 == 2) {
+            getApp().requestAlerts();   // keeps the ring current
+        }
         WatchUi.requestUpdate();
     }
 
@@ -82,6 +86,16 @@ class StatusView extends WatchUi.View {
         dc.clear();
 
         var s = app.state;
+
+        // ── Ring: marks this as the app (the watch face has none) and shows the
+        // alert state by colour. Open across the bottom third so it clears the
+        // link dot, the battery and the data-age line. Level 3 is drawn thicker.
+        var ring = app.ringColor();
+        var pen = (ring == 0xFF0000) ? 8 : 5;
+        dc.setColor(ring, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(pen);
+        dc.drawArc(cx, dc.getHeight() / 2, width / 2 - pen / 2 - 1, Graphics.ARC_COUNTER_CLOCKWISE, 332, 208);
+        dc.setPenWidth(1);
 
         // ── Zone 1: Date ──
         var info = Gregorian.info(Time.now(), Time.FORMAT_MEDIUM);

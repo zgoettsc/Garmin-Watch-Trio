@@ -39,6 +39,7 @@ class TrioLogApp extends Application.AppBase {
     var alertShowing = false;    // the alert screen is up
     var alerts = null;           // alert status and settings from Trio (Dictionary)
     var alertsMenu = null;       // the open alerts menu, refreshed when status arrives
+    var highHandled = false;     // a high alert was dismissed or snoozed here; cleared when the high ends
     var menusOpen = 0;           // menus under the result screen
     private var counter = 0;
 
@@ -125,12 +126,45 @@ class TrioLogApp extends Application.AppBase {
                 null, new QuietListener());
         } catch (e) {
         }
+        if (alertKind.equals("high")) { highHandled = false; }
+        requestAlerts();   // so the ring on the main screen follows at once
+    }
+
+    // Ring colour for the main screen. Green: alerts armed, nothing active.
+    // Yellow / orange / red: an unacknowledged low at level 1 / 2 / 3. Purple: a
+    // high in progress. Blue: a low or high is in progress but acknowledged or
+    // snoozed. Grey: nothing heard from Trio for 10 minutes, so alerts cannot arrive.
+    function ringColor() as Lang.Number {
+        if (stateTime <= 0 || Time.now().value() - stateTime >= 600) {
+            return 0x555555;
+        }
+        var low = AlertsMenu.get("low", "status");
+        if (low != null && low.equals("alerting")) {
+            var lvl = AlertsMenu.get("low", "level");
+            var n = (lvl != null && !(lvl instanceof Lang.String)) ? lvl.toNumber() : 2;
+            if (n >= 3) { return 0xFF0000; }
+            if (n == 2) { return 0xFF5500; }
+            return 0xFFFF00;
+        }
+        if (low != null && low.equals("acknowledged")) {
+            return 0x00AAFF;
+        }
+        var high = AlertsMenu.get("high", "status");
+        if (high != null && (high.equals("active") || high.equals("quiet"))) {
+            var snoozed = AlertsMenu.get("high", "snoozed");
+            if (highHandled || snoozed == true) { return 0x00AAFF; }
+            return 0xAA00FF;
+        }
+        highHandled = false;
+        return 0x00FF00;
     }
 
     // A button press on the alert screen: tell Trio the wearer has it.
     function ackAlert() as Void {
         alertShowing = false;
         if (alertKind.equals("")) { return; }
+        if (alertKind.equals("high")) { highHandled = true; }
+        // Trio answers with the new alert status, which updates the ring.
         try {
             Communications.transmit({ "type" => "alertAck", "kind" => alertKind, "id" => alertId },
                 null, new QuietListener());
