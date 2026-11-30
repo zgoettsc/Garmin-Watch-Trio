@@ -4,6 +4,7 @@ using Toybox.Background;
 using Toybox.Communications;
 using Toybox.Graphics;
 using Toybox.Lang;
+using Toybox.Math;
 using Toybox.System;
 using Toybox.Time;
 using Toybox.Time.Gregorian;
@@ -750,9 +751,10 @@ class AlertView extends WatchUi.View {
         if (app.alertLevel >= 3) { color = 0xFF0000; }
         var head = "LEVEL " + app.alertLevel.toString();
         var hint = "any button = close";
-        if (isLow) { head = "LOW  " + head; hint = "START respond  BACK later"; }
-        if (isHigh) { head = "HIGH"; color = 0xAA00FF; hint = "START quiet  BACK got it"; }
-        if (isRise) { head = "RISING"; color = 0x00AAFF; hint = "START answer  BACK skip"; }
+        var hintShort = "any button";
+        if (isLow) { head = "LOW  " + head; hint = "START respond  BACK later"; hintShort = "START respond"; }
+        if (isHigh) { head = "HIGH"; color = 0xAA00FF; hint = "START quiet  BACK got it"; hintShort = "START quiet"; }
+        if (isRise) { head = "RISING"; color = 0x00AAFF; hint = "START answer  BACK skip"; hintShort = "START answer"; }
 
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
@@ -882,8 +884,15 @@ class AlertView extends WatchUi.View {
         dc.setColor(0xFF5500, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx + w * 0.13, h * 0.785, Graphics.FONT_XTINY, cobText, VC);
 
+        // The screen is round: this low down there is less width. Use the short
+        // wording if the full hint would run into the ring.
+        var hy = h * 0.87;
+        var rr = w / 2 - pen - 4;
+        var dy = hy - h / 2;
+        var room = 2 * Math.sqrt(rr * rr - dy * dy) - 8;
+        if (dc.getTextWidthInPixels(hint, Graphics.FONT_XTINY) > room) { hint = hintShort; }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.87, Graphics.FONT_XTINY, hint, VC);
+        dc.drawText(cx, hy, Graphics.FONT_XTINY, hint, VC);
     }
 }
 
