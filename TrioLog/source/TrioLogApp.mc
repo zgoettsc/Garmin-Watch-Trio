@@ -39,6 +39,13 @@ class TrioLogApp extends Application.AppBase {
     var alertShowing = false;    // the alert screen is up
     var alerts = null;           // alert status and settings from Trio (Dictionary)
     var alertsMenu = null;       // the open alerts menu, refreshed when status arrives
+    var overrides = null;        // override presets from Trio (Array of Dictionary) or null
+    var overrideName = "";       // the override running now, "" when none
+    var overridesMenuOpen = false;
+    var history = null;          // last 3 h of glucose from Trio, 36 five-minute slots, oldest first
+    var historyTime = 0;
+    var localHist = [];          // readings seen while the app was open: [time, value]
+    var lastGlucoseDate = null;
     var highHandled = false;     // a high alert was dismissed or snoozed here; cleared when the high ends
     var menusOpen = 0;           // menus under the result screen
     private var counter = 0;
@@ -192,8 +199,40 @@ class TrioLogApp extends Application.AppBase {
         }
     }
 
-    // Send a log message and show the result screen.
-    function sendLog(msg as Lang.Dictionary, waitingText as Lang.String, menus as Lang.Number) as Void {
+    function requestOverrides() as Void {
+        try {
+            Communications.transmit({ "type" => "overrides" }, null, new QuietListener());
+        } catch (e) {
+        }
+    }
+
+    function requestHistory() as Void {
+        try {
+            Communications.transmit({ "type" => "history" }, null, new QuietListener());
+        } catch (e) {
+        }
+    }
+
+    // Keep the readings seen while the app is open, so the graph has something
+    // to show even when Trio does not send history.
+    function noteReading() as Void {
+        if (!(state instanceof Lang.Dictionary)) { return; }
+        var gd = state["glucoseDate"];
+        var sgv = state["sgv"];
+        if (sgv == null || (sgv instanceof Lang.String)) { return; }
+        var key = (gd != null) ? gd.toString() : sgv.toString();
+        if (lastGlucoseDate != null && lastGlucoseDate.equals(key)) { return; }
+        lastGlucoseDate = key;
+        var now = Time.now().value();
+        localHist.add([now, sgv.toNumber()]);
+        while (localHist.size() > 0 && (now - localHist[0][0] > 10800 || localHist.size() > 40)) {
+            localHist = localHist.slice(1, null);
+        }
+    }
+
+    // Send a log message and show the result screen. With replace = true the
+    // result takes the place of the screen on top (the hold-to-confirm screen).
+    function sendLog(msg as Lang.Dictionary, waitingText as Lang.String, menus as Lang.Number, replace as Lang.Boolean) as Void {
         menusOpen = menus;
         var id = newId();
         msg["id"] = id;
@@ -203,7 +242,11 @@ class TrioLogApp extends Application.AppBase {
         resultText = waitingText;
         resultDone = false;
         resultOk = false;
-        WatchUi.pushView(new ResultView(), new ResultDelegate(), WatchUi.SLIDE_LEFT);
+        if (replace) {
+            WatchUi.switchToView(new ResultView(), new ResultDelegate(), WatchUi.SLIDE_IMMEDIATE);
+        } else {
+            WatchUi.pushView(new ResultView(), new ResultDelegate(), WatchUi.SLIDE_LEFT);
+        }
         try {
             Communications.transmit(msg, null, new LogListener(id));
         } catch (e) {
@@ -232,7 +275,21 @@ class TrioLogApp extends Application.AppBase {
         if (d instanceof Lang.Array && d.size() > 0 && d[0] instanceof Lang.Dictionary) {
             state = d[0];
             stateTime = Time.now().value();
+            noteReading();
         } else if (d instanceof Lang.Dictionary) {
+            if (d.hasKey("override") && d["override"] != null) {
+                overrideName = d["override"].toString();
+            }
+            if (d.hasKey("history") && d["history"] instanceof Lang.Array) {
+                history = d["history"];
+                historyTime = Time.now().value();
+            }
+            if (d.hasKey("overrides") && d["overrides"] instanceof Lang.Array) {
+                overrides = d["overrides"];
+                if (overridesMenuOpen) {
+                    OverridesMenu.rebuild();
+                }
+            }
             if (d.hasKey("alerts") && d["alerts"] instanceof Lang.Dictionary) {
                 alerts = d["alerts"];
                 if (alertsMenu != null) {
@@ -259,6 +316,7 @@ class TrioLogApp extends Application.AppBase {
             } else if (d.hasKey("sgv")) {
                 state = d;
                 stateTime = Time.now().value();
+                noteReading();
             }
         }
         WatchUi.requestUpdate();

@@ -144,10 +144,10 @@ class AlertSnoozeDelegate extends WatchUi.Menu2InputDelegate {
         var app = getApp();
         app.alertsMenu = null;
         if (minutes == -1) {
-            app.sendLog({ "type" => "alertAck", "kind" => _kind }, "Sending...", 3);
+            app.sendLog({ "type" => "alertAck", "kind" => _kind }, "Sending...", 3, false);
         } else {
             if (_kind.equals("high")) { app.highHandled = (minutes != 0); }
-            app.sendLog({ "type" => "alertSnooze", "kind" => _kind, "minutes" => minutes }, "Sending...", 3);
+            app.sendLog({ "type" => "alertSnooze", "kind" => _kind, "minutes" => minutes }, "Sending...", 3, false);
         }
     }
 }
@@ -212,6 +212,6 @@ class AlertSettingValueDelegate extends WatchUi.Menu2InputDelegate {
         }
         var app = getApp();
         app.alertsMenu = null;
-        app.sendLog(msg, "Saving...", 4);
+        app.sendLog(msg, "Saving...", 4, false);
     }
 }

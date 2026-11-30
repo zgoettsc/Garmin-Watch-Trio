@@ -56,6 +56,7 @@ class StatusView extends WatchUi.View {
         app.uiReady = true;
         app.requestStatus();
         app.requestAlerts();
+        app.requestOverrides();
         if (app.pendingAlert != null) {
             app.showPendingAlert("prompt");
         }
@@ -125,9 +126,28 @@ class StatusView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.35, timeFont, timeStr, VC);
 
-        // ── Divider ──
-        dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawLine(width * 0.22, h * 0.535, width * 0.78, h * 0.535);
+        // ── Divider, or status words in its place: "POD" in red when the pod must be
+        // changed before tonight, and the name of a running override in blue. ──
+        var podDue = (s != null) && (s["podChange"] == true);
+        var ovr = app.overrideName;
+        if (ovr.length() > 14) { ovr = ovr.substring(0, 14); }
+        if (!podDue && ovr.equals("")) {
+            dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawLine(width * 0.22, h * 0.535, width * 0.78, h * 0.535);
+        } else {
+            var wPod = podDue ? dc.getTextWidthInPixels("POD", Graphics.FONT_XTINY) : 0;
+            var wOvr = ovr.equals("") ? 0 : dc.getTextWidthInPixels(ovr, Graphics.FONT_XTINY);
+            var sep = (podDue && wOvr > 0) ? 10 : 0;
+            var sx = cx - (wPod + sep + wOvr) / 2;
+            if (podDue) {
+                dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(sx, h * 0.535, Graphics.FONT_XTINY, "POD", VL);
+            }
+            if (wOvr > 0) {
+                dc.setColor(0x00AAFF, Graphics.COLOR_TRANSPARENT);
+                dc.drawText(sx + wPod + sep, h * 0.535, Graphics.FONT_XTINY, ovr, VL);
+            }
+        }
 
         // ── Glucose line: number, arrow, change, centred as one group ──
         var sgv = (s != null) ? s["sgv"] : null;
@@ -263,12 +283,23 @@ class StatusView extends WatchUi.View {
 class StatusDelegate extends WatchUi.BehaviorDelegate {
     function initialize() { BehaviorDelegate.initialize(); }
 
+    // UP / DOWN: the 3-hour graph page.
+    function onNextPage() as Lang.Boolean {
+        WatchUi.pushView(new GraphView(), new GraphDelegate(), WatchUi.SLIDE_UP);
+        return true;
+    }
+
+    function onPreviousPage() as Lang.Boolean {
+        return onNextPage();
+    }
+
     // START / top-right button
     function onSelect() as Lang.Boolean {
         var m = new WatchUi.Menu2({ :title => "Log" });
         m.addItem(new WatchUi.MenuItem("Rescue carbs", "not counted or dosed", :rescue, null));
         m.addItem(new WatchUi.MenuItem("Ate", "label only", :ate, null));
         m.addItem(new WatchUi.MenuItem("Didn't eat", "label only", :noteat, null));
+        m.addItem(new WatchUi.MenuItem("Overrides", "start or cancel", :overrides, null));
         m.addItem(new WatchUi.MenuItem("Alerts", "status, snooze, settings", :alerts, null));
         m.addItem(new WatchUi.MenuItem("Link check", null, :link, null));
         WatchUi.pushView(m, new MainMenuDelegate(), WatchUi.SLIDE_UP);
@@ -296,7 +327,9 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
             m2.addItem(new WatchUi.MenuItem("Large", null, "large", null));
             WatchUi.pushView(m2, new SizeMenuDelegate(), WatchUi.SLIDE_LEFT);
         } else if (id == :noteat) {
-            getApp().sendLog({ "type" => "noteat" }, "Sending...", 1);
+            getApp().sendLog({ "type" => "noteat" }, "Sending...", 1, false);
+        } else if (id == :overrides) {
+            OverridesMenu.open();
         } else if (id == :alerts) {
             AlertsMenu.open();
         } else if (id == :link) {
@@ -309,7 +342,8 @@ class RescueMenuDelegate extends WatchUi.Menu2InputDelegate {
     function initialize() { Menu2InputDelegate.initialize(); }
     function onSelect(item as WatchUi.MenuItem) as Void {
         var grams = item.getId();
-        getApp().sendLog({ "type" => "rescue", "grams" => grams }, "Sending " + grams.toString() + " g...", 2);
+        Confirm.ask("Rescue " + grams.toString() + " g", "not counted or dosed",
+            { "type" => "rescue", "grams" => grams }, "Sending " + grams.toString() + " g...", 2);
     }
 }
 
@@ -332,7 +366,9 @@ class SpeedMenuDelegate extends WatchUi.Menu2InputDelegate {
         _size = size;
     }
     function onSelect(item as WatchUi.MenuItem) as Void {
-        getApp().sendLog({ "type" => "ate", "size" => _size, "speed" => item.getId() }, "Sending...", 3);
+        var speed = item.getId();
+        Confirm.ask("Ate: " + _size.toString(), speed.toString() + ", label only",
+            { "type" => "ate", "size" => _size, "speed" => speed }, "Sending...", 3);
     }
 }
 
@@ -399,6 +435,11 @@ class ResultDelegate extends WatchUi.BehaviorDelegate {
     // BACK returns all the way to the status screen: the result screen
     // plus however many menus were open underneath it.
     function onBack() as Lang.Boolean {
+        // Letting go of START after a hold-to-confirm arrives here as a press: ignore
+        // input for the first moment so the result is not closed before it is seen.
+        if (System.getTimer() - getApp().pendingSent < 1500) {
+            return true;
+        }
         var n = getApp().menusOpen + 1;
         for (var i = 0; i < n; i++) {
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);

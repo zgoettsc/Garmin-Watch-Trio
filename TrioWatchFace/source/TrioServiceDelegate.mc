@@ -59,6 +59,9 @@ class TrioServiceDelegate extends System.ServiceDelegate {
                 if (ld != null && !(ld instanceof Lang.String)) {
                     r["loopDate"] = (ld.toLong() / 1000l).toNumber() - EPOCH_OFFSET;
                 }
+                // Trio sets this from noon on when the pod's final stop (expiry plus the
+                // 8-hour grace period) falls in tonight's night hours.
+                if (d["podChange"] == true) { r["pod"] = true; }
                 if (r.hasKey("glucose")) {
                     r["src"] = "T";                  // came from Trio directly
                     result = r;
