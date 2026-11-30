@@ -15,7 +15,7 @@ using Toybox.WatchUi;
 //                    {type:"alertSnooze", kind:"low", minutes, id}   acknowledge + hold (max 30)
 //                    {type:"alertSettings", highStepOn, highStep, highTimeOn, highHours,
 //                                           lowStep, lowHold, id}
-//   phone -> watch   {alerts:{high:{status,until,last}, low:{status,level,until,bg},
+//   phone -> watch   {alerts:{high:{status,until,last,snoozed}, low:{status,level,until,bg},
 //                             settings:{...}}, ack, ok, text}
 module AlertsMenu {
 
@@ -146,6 +146,7 @@ class AlertSnoozeDelegate extends WatchUi.Menu2InputDelegate {
         if (minutes == -1) {
             app.sendLog({ "type" => "alertAck", "kind" => _kind }, "Sending...", 3);
         } else {
+            if (_kind.equals("high")) { app.highHandled = (minutes > 0); }
             app.sendLog({ "type" => "alertSnooze", "kind" => _kind, "minutes" => minutes }, "Sending...", 3);
         }
     }
