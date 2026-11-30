@@ -26,6 +26,7 @@ class TrioLogApp extends Application.AppBase {
     var pendingSent = 0;         // System.getTimer() when it was sent
     var resultText = "";         // what the result screen shows
     var resultDone = false;      // true once acked or failed
+    var resultOk = false;        // true when Trio confirmed it
     var lastPingMs = -1;
     var regError = false;        // phone-message registration threw
     var pendingAlert = null;     // alert waiting to be shown (Dictionary)
@@ -167,6 +168,7 @@ class TrioLogApp extends Application.AppBase {
         pendingSent = System.getTimer();
         resultText = waitingText;
         resultDone = false;
+        resultOk = false;
         WatchUi.pushView(new ResultView(), new ResultDelegate(), WatchUi.SLIDE_LEFT);
         try {
             Communications.transmit(msg, null, new LogListener(id));
@@ -211,6 +213,7 @@ class TrioLogApp extends Application.AppBase {
                     var text = d["text"];
                     resultText = (text != null) ? text.toString() : ((ok == true) ? "Logged" : "Not logged");
                     resultDone = true;
+                    resultOk = (ok == true);
                     Alerts.buzz((ok == true) ? 1 : 3);
                 }
             } else if (d.hasKey("pong")) {

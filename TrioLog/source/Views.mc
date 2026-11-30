@@ -319,11 +319,13 @@ class SpeedMenuDelegate extends WatchUi.Menu2InputDelegate {
 class ResultView extends WatchUi.View {
     private var _timer = null;
     private var _ticks = 0;
+    private var _doneTicks = 0;
 
     function initialize() { View.initialize(); }
 
     function onShow() as Void {
         _ticks = 0;
+        _doneTicks = 0;
         _timer = new Timer.Timer();
         _timer.start(method(:tick), 1000, true);
     }
@@ -339,6 +341,19 @@ class ResultView extends WatchUi.View {
         if (!app.resultDone && _ticks >= 20 && app.pending != null) {
             app.fail(app.pending, "No answer from Trio");
         }
+        // Confirmed by Trio: show it for 3 seconds, then return to the main screen
+        // (this screen plus the menus underneath it). A failure stays up until BACK.
+        if (app.resultDone && app.resultOk) {
+            _doneTicks = _doneTicks + 1;
+            if (_doneTicks >= 3) {
+                if (_timer != null) { _timer.stop(); _timer = null; }
+                var n = app.menusOpen + 1;
+                for (var i = 0; i < n; i++) {
+                    WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+                }
+                return;
+            }
+        }
         WatchUi.requestUpdate();
     }
 
@@ -352,7 +367,7 @@ class ResultView extends WatchUi.View {
         dc.drawText(cx, h * 0.45, Graphics.FONT_SMALL, app.resultText,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.70, Graphics.FONT_XTINY, app.resultDone ? "BACK = done" : "waiting for Trio",
+        dc.drawText(cx, h * 0.70, Graphics.FONT_XTINY, app.resultDone ? (app.resultOk ? "" : "BACK = done") : "waiting for Trio",
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 }
