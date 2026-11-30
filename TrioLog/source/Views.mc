@@ -4,6 +4,7 @@ using Toybox.Background;
 using Toybox.Communications;
 using Toybox.Graphics;
 using Toybox.Lang;
+using Toybox.Math;
 using Toybox.System;
 using Toybox.Time;
 using Toybox.Time.Gregorian;
@@ -623,45 +624,338 @@ class LinkDelegate extends WatchUi.BehaviorDelegate {
 }
 
 // ── Alert screen ───────────────────────────────────────────────────────────
+// Shows what the alert is, the live glucose with arrow and change, and the
+// last hour against the limit that matters, all updated while it is up.
+//
+// It stays until answered or until the reason has passed:
+//   low    Trio reports that no low level applies any more (or, with a Trio
+//          that does not say, glucose is above the limit and has risen twice)
+//   high   back under the high limit (or fallen twice)
+//   rise   no longer rising, or 15 minutes
+//   any    handled elsewhere (acknowledged or snoozed on the phone)
+// Closing this way is not an acknowledgement: Trio alerts again if needed.
 class AlertView extends WatchUi.View {
+    private var _timer = null;
+    private var _ticks = 0;
+
     function initialize() { View.initialize(); }
+
+    function onShow() as Void {
+        _ticks = 0;
+        getApp().requestHistory();
+        _timer = new Timer.Timer();
+        _timer.start(method(:tick), 15000, true);
+    }
+
+    function onHide() as Void {
+        if (_timer != null) { _timer.stop(); _timer = null; }
+    }
+
+    function tick() as Void {
+        var app = getApp();
+        _ticks = _ticks + 1;
+        if (_ticks % 4 == 0) {
+            app.requestStatus();
+            app.requestHistory();
+        }
+        if (_ticks % 4 == 2) {
+            app.requestAlerts();
+        }
+        if (app.alertShowing && reasonPassed()) {
+            app.alertShowing = false;
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+            return;
+        }
+        WatchUi.requestUpdate();
+    }
+
+    // The last hour in 13 five-minute slots, oldest first, 0 where missing.
+    private function hour() as Lang.Array {
+        var app = getApp();
+        var now = Time.now().value();
+        var out = new [13];
+        for (var i = 0; i < 13; i++) { out[i] = 0; }
+        if (app.history instanceof Lang.Array && app.history.size() == 36 && now - app.historyTime < 400) {
+            for (var k = 0; k < 13; k++) {
+                var v = app.history[23 + k];
+                out[k] = (v != null) ? v : 0;
+            }
+        } else {
+            var h = app.localHist;
+            for (var j = 0; j < h.size(); j++) {
+                var idx = 12 - ((now - h[j][0] + 150) / 300);
+                if (idx >= 0 && idx < 13) { out[idx] = h[j][1]; }
+            }
+        }
+        var s = app.state;
+        var sgv = (s != null) ? s["sgv"] : null;
+        if (out[12] == 0 && sgv != null && !(sgv instanceof Lang.String)) { out[12] = sgv.toNumber(); }
+        return out;
+    }
+
+    private function limit(key, fallback) {
+        var v = AlertsMenu.get("settings", key);
+        return (v != null && !(v instanceof Lang.String)) ? v.toNumber() : fallback;
+    }
+
+    private function reasonPassed() as Lang.Boolean {
+        var app = getApp();
+        var now = Time.now().value();
+        var kind = app.alertKind;
+        var d = hour();
+        var fresh = app.alertsTime > app.alertTime + 20;   // status newer than the alert
+        var have3 = d[12] > 0 && d[11] > 0 && d[10] > 0;
+        if (kind.equals("low")) {
+            var st = AlertsMenu.get("low", "status");
+            if (fresh && st != null && st.equals("acknowledged")) { return true; }
+            var lvl = AlertsMenu.get("low", "now");
+            if (fresh && lvl != null && !(lvl instanceof Lang.String)) {
+                return lvl.toNumber() == 0;
+            }
+            return have3 && d[12] > limit("lowLine", 70) && d[12] > d[11] && d[11] > d[10];
+        }
+        if (kind.equals("high")) {
+            if (fresh && AlertsMenu.get("high", "snoozed") == true) { return true; }
+            var hi = AlertsMenu.get("high", "now");
+            if (fresh && hi != null) { return hi == false; }
+            return have3 && d[12] < d[11] && d[11] < d[10];
+        }
+        if (kind.equals("rise")) {
+            if (now - app.alertTime > 900) { return true; }
+            return now - app.alertTime > 300 && d[12] > 0 && d[11] > 0 && d[12] <= d[11];
+        }
+        return false;
+    }
+
+    private function colorFor(v) {
+        if (v < 55 || v > 250) { return Graphics.COLOR_RED; }
+        if (v < 70 || v > 180) { return Graphics.COLOR_YELLOW; }
+        return Graphics.COLOR_GREEN;
+    }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var app = getApp();
-        var cx = dc.getWidth() / 2;
+        var w = dc.getWidth();
         var h = dc.getHeight();
-        var color = Graphics.COLOR_YELLOW;
-        if (app.alertLevel == 2) { color = Graphics.COLOR_ORANGE; }
-        if (app.alertLevel >= 3) { color = Graphics.COLOR_RED; }
+        var cx = w / 2;
+        var VC = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
+        var VL = Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER;
+        var kind = app.alertKind;
+        var isLow = kind.equals("low");
+        var isHigh = kind.equals("high");
+        var isRise = kind.equals("rise");
+
+        // Colour and heading by kind and level.
+        var color = 0xFFFF00;
+        if (app.alertLevel == 2) { color = 0xFF5500; }
+        if (app.alertLevel >= 3) { color = 0xFF0000; }
         var head = "LEVEL " + app.alertLevel.toString();
-        if (app.alertKind.equals("high")) { head = "HIGH"; }
-        if (app.alertKind.equals("low")) { head = "LOW  " + head; }
-        var isRise = app.alertKind.equals("rise");
-        if (isRise) {
-            head = "RISING";
-            color = 0x00AAFF;
-        }
+        if (isLow) { head = "LOW  " + head; }
+        if (isHigh) { head = "HIGH"; color = 0xAA00FF; }
+        if (isRise) { head = "RISING"; color = 0x00AAFF; }
+
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
+
+        var pen = (color == 0xFF0000) ? 9 : 6;
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.28, Graphics.FONT_MEDIUM, head,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.setPenWidth(pen);
+        dc.drawCircle(cx, h / 2, w / 2 - pen / 2 - 1);
+        dc.setPenWidth(1);
+
+        dc.drawText(cx, h * 0.13, Graphics.FONT_XTINY, head, VC);
+
+        // Live glucose, arrow and change, centred as one group.
+        var s = app.state;
+        var sgv = (s != null) ? s["sgv"] : null;
+        var bgText = (sgv != null) ? sgv.toString() : "--";
+        var bgFont = (sgv != null) ? Graphics.FONT_NUMBER_MEDIUM : Graphics.FONT_LARGE;
+        var bgColor = Graphics.COLOR_WHITE;
+        if (sgv != null && !(sgv instanceof Lang.String)) { bgColor = colorFor(sgv.toNumber()); }
+        var dText = "";
+        var delta = (s != null) ? s["delta"] : null;
+        if (delta != null && !(delta instanceof Lang.String)) {
+            var n = delta.toNumber();
+            dText = (n >= 0 ? "+" : "") + n.toString();
+        }
+        var dir = (s != null) ? s["direction"] : null;
+        var wBg = dc.getTextWidthInPixels(bgText, bgFont);
+        var wD = dc.getTextWidthInPixels(dText, Graphics.FONT_SMALL);
+        var rowY = h * 0.28;
+        var x = cx - (wBg + 8 + 28 + 8 + wD) / 2;
+        dc.setColor(bgColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, rowY, bgFont, bgText, VL);
+        TrendArrow.draw(dc, x + wBg + 8 + 14, rowY, (dir != null) ? dir.toString() : null, bgColor);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        // Trio sends "Level 2: low, eat": the level is already in the heading.
+        dc.drawText(x + wBg + 8 + 28 + 8, rowY, Graphics.FONT_SMALL, dText, VL);
+
+        // Reason: Trio's text without its "Level 2: " or "High 284: " lead-in.
         var text = app.alertText;
         var colon = text.find(": ");
-        if (colon != null && text.length() > 7 && text.substring(0, 5).equals("Level")) {
+        if (colon != null && text.length() > colon + 2) {
             text = text.substring(colon + 2, text.length());
         }
-        dc.drawText(cx, h * 0.50, Graphics.FONT_SMALL, text,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var data = hour();
+        var lowLine = limit("lowLine", 70);
+        var highLine = limit("highLine", 180);
+        if (isLow && data[12] > lowLine && data[11] > 0 && data[12] > data[11]) {
+            text = "recovering";
+        }
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx, h * 0.415, Graphics.FONT_XTINY, text, VC);
+
+        // Last hour against the limit that matters.
+        var x0 = w * 0.17;
+        var x1 = w * 0.83;
+        var yTop = h * 0.475;
+        var yBot = h * 0.675;
+        var mn = 9999;
+        var mx = 0;
+        for (var i = 0; i < 13; i++) {
+            if (data[i] > 0) {
+                if (data[i] < mn) { mn = data[i]; }
+                if (data[i] > mx) { mx = data[i]; }
+            }
+        }
+        if (mx == 0) { mn = 80; mx = 120; }
+        var line = isLow ? lowLine : highLine;
+        var lo = mn - 8;
+        var hi = mx + 8;
+        if (isLow) {
+            if (lo > 55) { lo = 55; }
+            if (hi < 110) { hi = 110; }
+        } else {
+            if (lo > line - 40) { lo = line - 40; }
+            if (hi < line + 20) { hi = line + 20; }
+        }
+        var span = (hi - lo).toFloat();
+        var yLine = yBot - (line - lo) / span * (yBot - yTop);
+        if (isLow) {
+            // in range above the line, low below it
+            dc.setColor(0x005500, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(x0, yTop, x1 - x0, yLine - yTop);
+            dc.setColor(0x550000, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(x0, yLine, x1 - x0, yBot - yLine);
+        } else {
+            // high above the line, in range below it
+            dc.setColor(0x555500, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(x0, yTop, x1 - x0, yLine - yTop);
+            dc.setColor(0x005500, Graphics.COLOR_TRANSPARENT);
+            dc.fillRectangle(x0, yLine, x1 - x0, yBot - yLine);
+        }
+        dc.setColor(isLow ? Graphics.COLOR_RED : Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
+        for (var dx = x0; dx < x1; dx += 8) {
+            dc.drawLine(dx, yLine, dx + 4, yLine);
+        }
+        var last = -1;
+        for (var k = 0; k < 13; k++) {
+            var v = data[k];
+            if (v <= 0) { continue; }
+            var px = x0 + 6 + (x1 - x0 - 12) * k / 12.0;
+            var py = yBot - (v - lo) / span * (yBot - yTop);
+            dc.setColor(colorFor(v), Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(px, py, 3);
+            last = k;
+        }
+        if (last >= 0) {
+            var lv = data[last];
+            var lx = x0 + 6 + (x1 - x0 - 12) * last / 12.0;
+            var ly = yBot - (lv - lo) / span * (yBot - yTop);
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(lx, ly, 6);
+            dc.setColor(colorFor(lv), Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(lx, ly, 4);
+        }
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        var hint = "any button = close";
-        if (isRise) { hint = "START = answer   BACK = skip"; }
-        if (app.alertKind.equals("low")) { hint = "START = respond   BACK = later"; }
-        if (app.alertKind.equals("high")) { hint = "START = quiet   BACK = got it"; }
-        dc.drawText(cx, h * 0.74, Graphics.FONT_XTINY, hint,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        // Insulin and carbs on board, in the main screen's colours.
+        var iob = (s != null) ? s["iob"] : null;
+        var cob = (s != null) ? s["cob"] : null;
+        var iobText = (iob != null && !(iob instanceof Lang.String)) ? (iob.toFloat().format("%.1f") + "u") : "--";
+        var cobText = (cob != null && !(cob instanceof Lang.String)) ? (cob.toFloat().format("%.1f") + "g") : "--";
+        dc.setColor(0x00FFFF, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx - w * 0.13, h * 0.785, Graphics.FONT_XTINY, iobText, VC);
+        dc.setColor(0xFF5500, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(cx + w * 0.13, h * 0.785, Graphics.FONT_XTINY, cobText, VC);
+
+        // How fresh the reading is, as on the main screen: a green dot and the age
+        // while data is arriving from Trio, a red X once it is 10 minutes old.
+        // (No button hints: START acts, BACK does not, on every alert.)
+        var age = -1;
+        if (app.stateTime > 0) {
+            age = Time.now().value() - app.stateTime;
+            if (age < 0) { age = 0; }
+        }
+        var fy = h * 0.875;
+        var ageStr = "--";
+        if (age >= 0) {
+            ageStr = (age < 60) ? "now" : ((age / 60).toString() + "m");
+        }
+        var wAge = dc.getTextWidthInPixels(ageStr, Graphics.FONT_XTINY);
+        var fx = cx - (10 + 6 + wAge) / 2;
+        if (age >= 0 && age < 600) {
+            dc.setColor(Graphics.COLOR_GREEN, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(fx + 5, fy, 4);
+        } else {
+            dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(fx + 5, fy, Graphics.FONT_XTINY, "X", VC);
+        }
+        dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(fx + 16, fy, Graphics.FONT_XTINY, ageStr, VL);
+    }
+}
+
+// Trend arrows, drawn the same way as on the main screen and the watch face.
+module TrendArrow {
+    function draw(dc, x, y, trendRaw, color) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        if (trendRaw == null || trendRaw.equals("--")) {
+            dc.drawText(x, y, Graphics.FONT_MEDIUM, "-",
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            return;
+        }
+        dc.setPenWidth(3);
+        var len = 12;
+        var hs = 7;
+        var d = 9;
+        if (trendRaw.equals("DoubleUp")) {
+            up(dc, x, y - 9, 8, hs);
+            up(dc, x, y + 9, 8, hs);
+        } else if (trendRaw.equals("SingleUp")) {
+            up(dc, x, y, len, hs);
+        } else if (trendRaw.equals("FortyFiveUp")) {
+            dc.drawLine(x - d, y + d, x + d, y - d);
+            dc.drawLine(x + d, y - d, x + d - hs, y - d);
+            dc.drawLine(x + d, y - d, x + d, y - d + hs);
+        } else if (trendRaw.equals("Flat")) {
+            dc.drawLine(x - len, y, x + len, y);
+            dc.drawLine(x + len, y, x + len - hs, y - hs);
+            dc.drawLine(x + len, y, x + len - hs, y + hs);
+        } else if (trendRaw.equals("FortyFiveDown")) {
+            dc.drawLine(x - d, y - d, x + d, y + d);
+            dc.drawLine(x + d, y + d, x + d - hs, y + d);
+            dc.drawLine(x + d, y + d, x + d, y + d - hs);
+        } else if (trendRaw.equals("SingleDown")) {
+            down(dc, x, y, len, hs);
+        } else if (trendRaw.equals("DoubleDown")) {
+            down(dc, x, y - 9, 8, hs);
+            down(dc, x, y + 9, 8, hs);
+        } else {
+            dc.drawText(x, y, Graphics.FONT_MEDIUM, "-",
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+        dc.setPenWidth(1);
+    }
+
+    function up(dc, x, y, len, hs) as Void {
+        dc.drawLine(x, y + len, x, y - len);
+        dc.drawLine(x, y - len, x - hs, y - len + hs);
+        dc.drawLine(x, y - len, x + hs, y - len + hs);
+    }
+
+    function down(dc, x, y, len, hs) as Void {
+        dc.drawLine(x, y - len, x, y + len);
+        dc.drawLine(x, y + len, x - hs, y + len - hs);
+        dc.drawLine(x, y + len, x + hs, y + len - hs);
     }
 }
 
