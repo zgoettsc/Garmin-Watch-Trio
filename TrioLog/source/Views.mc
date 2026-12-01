@@ -300,6 +300,7 @@ class StatusDelegate extends WatchUi.BehaviorDelegate {
         m.addItem(new WatchUi.MenuItem("Rescue carbs", "not counted or dosed", :rescue, null));
         m.addItem(new WatchUi.MenuItem("Ate", "label only", :ate, null));
         m.addItem(new WatchUi.MenuItem("Didn't eat", "label only", :noteat, null));
+        m.addItem(new WatchUi.MenuItem("Health log", "alcohol, medication...", :health, null));
         m.addItem(new WatchUi.MenuItem("Overrides", "start or cancel", :overrides, null));
         m.addItem(new WatchUi.MenuItem("Alerts", "status, snooze, settings", :alerts, null));
         m.addItem(new WatchUi.MenuItem("Link check", null, :link, null));
@@ -320,6 +321,8 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
             LogMenus.pushSize();
         } else if (id == :noteat) {
             getApp().sendLog({ "type" => "noteat" }, "Sending...", 1, false);
+        } else if (id == :health) {
+            HealthLogMenu.open();
         } else if (id == :overrides) {
             OverridesMenu.open();
         } else if (id == :alerts) {
@@ -753,6 +756,8 @@ class AlertView extends WatchUi.View {
         if (isLow) { head = "LOW  " + head; }
         if (isHigh) { head = "HIGH"; color = 0xAA00FF; }
         if (isRise) { head = "RISING"; color = 0x00AAFF; }
+        if (kind.equals("med")) { head = "START = TOOK IT"; color = 0x00AAFF; }
+        if (kind.equals("pod")) { head = "POD"; color = 0xFF5500; }
 
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
@@ -964,6 +969,7 @@ module TrendArrow {
 //          BACK = later: not acknowledged, Trio repeats on the next reading
 //   high   START = quiet for 1-8 hours;  BACK = got it
 //   rise   START = Ate / Didn't eat / Rescue;  BACK = skip (recorded as skipped)
+//   med    START = took it (logged);  BACK = not now (nothing logged; up and down do nothing)
 class AlertDelegate extends WatchUi.BehaviorDelegate {
     function initialize() { BehaviorDelegate.initialize(); }
     function onSelect() as Lang.Boolean {
@@ -975,6 +981,9 @@ class AlertDelegate extends WatchUi.BehaviorDelegate {
             WatchUi.switchToView(LogMenus.lowMenu(), new LowMenuDelegate(), WatchUi.SLIDE_IMMEDIATE);
         } else if (app.alertKind.equals("high")) {
             WatchUi.switchToView(LogMenus.highMenu(), new AlertSnoozeDelegate("high", 1), WatchUi.SLIDE_IMMEDIATE);
+        } else if (app.alertKind.equals("med")) {
+            // The medication reminder: START logs today's dose. Trio knows which medication.
+            app.sendLog({ "type" => "healthLog", "med" => true }, "Logging...", 0, true);
         } else {
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);   // test alert
         }
@@ -996,6 +1005,7 @@ class AlertDelegate extends WatchUi.BehaviorDelegate {
         WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         return true;
     }
-    function onNextPage() as Lang.Boolean { return onSelect(); }
-    function onPreviousPage() as Lang.Boolean { return onSelect(); }
+    // Up and down act like START, except on the medication reminder, where only START logs.
+    function onNextPage() as Lang.Boolean { return getApp().alertKind.equals("med") ? true : onSelect(); }
+    function onPreviousPage() as Lang.Boolean { return onNextPage(); }
 }

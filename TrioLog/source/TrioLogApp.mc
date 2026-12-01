@@ -34,7 +34,7 @@ class TrioLogApp extends Application.AppBase {
     var alertLevel = 1;
     var alertText = "";
     var alertTime = 0;
-    var alertKind = "";          // "high", "low" or "" (test)
+    var alertKind = "";          // "high", "low", "rise", "pod", "med" or "" (test)
     var alertId = "";
     var alertShowing = false;    // the alert screen is up
     var alerts = null;           // alert status and settings from Trio (Dictionary)
@@ -43,6 +43,8 @@ class TrioLogApp extends Application.AppBase {
     var overrides = null;        // override presets from Trio (Array of Dictionary) or null
     var overrideName = "";       // the override running now, "" when none
     var overridesMenuOpen = false;
+    var logItems = null;         // health log buttons from Trio (Array of String) or null
+    var logMenuOpen = false;
     var history = null;          // last 3 h of glucose from Trio, 36 five-minute slots, oldest first
     var historyTime = 0;
     var localHist = [];          // readings seen while the app was open: [time, value]
@@ -207,6 +209,13 @@ class TrioLogApp extends Application.AppBase {
         }
     }
 
+    function requestLogItems() as Void {
+        try {
+            Communications.transmit({ "type" => "logItems" }, null, new QuietListener());
+        } catch (e) {
+        }
+    }
+
     function requestHistory() as Void {
         try {
             Communications.transmit({ "type" => "history" }, null, new QuietListener());
@@ -289,6 +298,12 @@ class TrioLogApp extends Application.AppBase {
                 overrides = d["overrides"];
                 if (overridesMenuOpen) {
                     OverridesMenu.rebuild();
+                }
+            }
+            if (d.hasKey("logItems") && d["logItems"] instanceof Lang.Array) {
+                logItems = d["logItems"];
+                if (logMenuOpen) {
+                    HealthLogMenu.rebuild();
                 }
             }
             if (d.hasKey("alerts") && d["alerts"] instanceof Lang.Dictionary) {
