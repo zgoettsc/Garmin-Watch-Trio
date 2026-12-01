@@ -34,7 +34,7 @@ class TrioLogApp extends Application.AppBase {
     var alertLevel = 1;
     var alertText = "";
     var alertTime = 0;
-    var alertKind = "";          // "high", "low" or "" (test)
+    var alertKind = "";          // "high", "low", "rise", "pod", "meds", "override", "check" or "" (test)
     var alertId = "";
     var alertShowing = false;    // the alert screen is up
     var alerts = null;           // alert status and settings from Trio (Dictionary)
@@ -43,6 +43,10 @@ class TrioLogApp extends Application.AppBase {
     var overrides = null;        // override presets from Trio (Array of Dictionary) or null
     var overrideName = "";       // the override running now, "" when none
     var overridesMenuOpen = false;
+    var logItems = null;         // health log buttons from Trio (Array of String) or null
+    var meds = null;             // today's medications from Trio (Dictionary) or null
+    var medPrompt = null;        // the medication reminder on screen (Dictionary)
+    var logMenuOpen = false;
     var history = null;          // last 3 h of glucose from Trio, 36 five-minute slots, oldest first
     var historyTime = 0;
     var localHist = [];          // readings seen while the app was open: [time, value]
@@ -127,7 +131,13 @@ class TrioLogApp extends Application.AppBase {
             WatchUi.requestUpdate();
         } else {
             alertShowing = true;
-            WatchUi.pushView(new AlertView(), new AlertDelegate(), WatchUi.SLIDE_IMMEDIATE);
+            if (alertKind.equals("meds")) {
+                // The medication reminder has a screen of its own.
+                medPrompt = a;
+                WatchUi.pushView(new MedPromptView(), new MedPromptDelegate(), WatchUi.SLIDE_IMMEDIATE);
+            } else {
+                WatchUi.pushView(new AlertView(), new AlertDelegate(), WatchUi.SLIDE_IMMEDIATE);
+            }
         }
         try {
             Communications.transmit({ "type" => "alertSeen", "id" => alertId, "how" => how },
@@ -203,6 +213,13 @@ class TrioLogApp extends Application.AppBase {
     function requestOverrides() as Void {
         try {
             Communications.transmit({ "type" => "overrides" }, null, new QuietListener());
+        } catch (e) {
+        }
+    }
+
+    function requestMeds() as Void {
+        try {
+            Communications.transmit({ "type" => "meds" }, null, new QuietListener());
         } catch (e) {
         }
     }
@@ -290,6 +307,15 @@ class TrioLogApp extends Application.AppBase {
                 if (overridesMenuOpen) {
                     OverridesMenu.rebuild();
                 }
+            }
+            if (d.hasKey("meds") && d["meds"] instanceof Lang.Dictionary) {
+                meds = d["meds"];
+            }
+            if (d.hasKey("logItems") && d["logItems"] instanceof Lang.Array) {
+                logItems = d["logItems"];
+            }
+            if ((d.hasKey("meds") || d.hasKey("logItems")) && logMenuOpen) {
+                HealthLogMenu.rebuild();
             }
             if (d.hasKey("alerts") && d["alerts"] instanceof Lang.Dictionary) {
                 alerts = d["alerts"];

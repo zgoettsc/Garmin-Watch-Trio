@@ -300,6 +300,7 @@ class StatusDelegate extends WatchUi.BehaviorDelegate {
         m.addItem(new WatchUi.MenuItem("Rescue carbs", "not counted or dosed", :rescue, null));
         m.addItem(new WatchUi.MenuItem("Ate", "label only", :ate, null));
         m.addItem(new WatchUi.MenuItem("Didn't eat", "label only", :noteat, null));
+        m.addItem(new WatchUi.MenuItem("Health log", "medications, alcohol...", :health, null));
         m.addItem(new WatchUi.MenuItem("Overrides", "start or cancel", :overrides, null));
         m.addItem(new WatchUi.MenuItem("Alerts", "status, snooze, settings", :alerts, null));
         m.addItem(new WatchUi.MenuItem("Link check", null, :link, null));
@@ -320,6 +321,8 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
             LogMenus.pushSize();
         } else if (id == :noteat) {
             getApp().sendLog({ "type" => "noteat" }, "Sending...", 1, false);
+        } else if (id == :health) {
+            HealthLogMenu.open();
         } else if (id == :overrides) {
             OverridesMenu.open();
         } else if (id == :alerts) {
@@ -753,6 +756,9 @@ class AlertView extends WatchUi.View {
         if (isLow) { head = "LOW  " + head; }
         if (isHigh) { head = "HIGH"; color = 0xAA00FF; }
         if (isRise) { head = "RISING"; color = 0x00AAFF; }
+        if (kind.equals("pod")) { head = "POD"; color = 0xFF5500; }
+        if (kind.equals("override")) { head = "START = TURN OFF"; color = 0x00AAFF; }
+        if (kind.equals("check")) { head = "CHECK"; color = 0xAA00FF; }
 
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
@@ -964,6 +970,9 @@ module TrendArrow {
 //          BACK = later: not acknowledged, Trio repeats on the next reading
 //   high   START = quiet for 1-8 hours;  BACK = got it
 //   rise   START = Ate / Didn't eat / Rescue;  BACK = skip (recorded as skipped)
+//   meds   has its own screen (MedPromptView in HealthLog.mc)
+//   override  START = hold 3 seconds to cancel the override;  BACK = keep it on
+//   check  a question only: any button closes it
 class AlertDelegate extends WatchUi.BehaviorDelegate {
     function initialize() { BehaviorDelegate.initialize(); }
     function onSelect() as Lang.Boolean {
@@ -975,6 +984,11 @@ class AlertDelegate extends WatchUi.BehaviorDelegate {
             WatchUi.switchToView(LogMenus.lowMenu(), new LowMenuDelegate(), WatchUi.SLIDE_IMMEDIATE);
         } else if (app.alertKind.equals("high")) {
             WatchUi.switchToView(LogMenus.highMenu(), new AlertSnoozeDelegate("high", 1), WatchUi.SLIDE_IMMEDIATE);
+        } else if (app.alertKind.equals("override")) {
+            // "Still on?": START goes to the usual 3-second hold before the override is cancelled.
+            var v = new ConfirmView("Cancel override", app.overrideName.equals("") ? "the running override" : app.overrideName,
+                { "type" => "overrideOff" }, "Stopping...", 0);
+            WatchUi.switchToView(v, new ConfirmDelegate(v), WatchUi.SLIDE_IMMEDIATE);
         } else {
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);   // test alert
         }
@@ -996,6 +1010,7 @@ class AlertDelegate extends WatchUi.BehaviorDelegate {
         WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         return true;
     }
-    function onNextPage() as Lang.Boolean { return onSelect(); }
-    function onPreviousPage() as Lang.Boolean { return onSelect(); }
+    // Up and down act like START, except on the medication reminder, where only START logs.
+    function onNextPage() as Lang.Boolean { return getApp().alertKind.equals("override") ? true : onSelect(); }
+    function onPreviousPage() as Lang.Boolean { return onNextPage(); }
 }
