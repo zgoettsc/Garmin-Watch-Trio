@@ -758,6 +758,8 @@ class AlertView extends WatchUi.View {
         if (isRise) { head = "RISING"; color = 0x00AAFF; }
         if (kind.equals("med")) { head = "START = TOOK IT"; color = 0x00AAFF; }
         if (kind.equals("pod")) { head = "POD"; color = 0xFF5500; }
+        if (kind.equals("override")) { head = "START = TURN OFF"; color = 0x00AAFF; }
+        if (kind.equals("check")) { head = "CHECK"; color = 0xAA00FF; }
 
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
@@ -970,6 +972,8 @@ module TrendArrow {
 //   high   START = quiet for 1-8 hours;  BACK = got it
 //   rise   START = Ate / Didn't eat / Rescue;  BACK = skip (recorded as skipped)
 //   med    START = took it (logged);  BACK = not now (nothing logged; up and down do nothing)
+//   override  START = hold 3 seconds to cancel the override;  BACK = keep it on
+//   check  a question only: any button closes it
 class AlertDelegate extends WatchUi.BehaviorDelegate {
     function initialize() { BehaviorDelegate.initialize(); }
     function onSelect() as Lang.Boolean {
@@ -981,6 +985,11 @@ class AlertDelegate extends WatchUi.BehaviorDelegate {
             WatchUi.switchToView(LogMenus.lowMenu(), new LowMenuDelegate(), WatchUi.SLIDE_IMMEDIATE);
         } else if (app.alertKind.equals("high")) {
             WatchUi.switchToView(LogMenus.highMenu(), new AlertSnoozeDelegate("high", 1), WatchUi.SLIDE_IMMEDIATE);
+        } else if (app.alertKind.equals("override")) {
+            // "Still on?": START goes to the usual 3-second hold before the override is cancelled.
+            var v = new ConfirmView("Cancel override", app.overrideName.equals("") ? "the running override" : app.overrideName,
+                { "type" => "overrideOff" }, "Stopping...", 0);
+            WatchUi.switchToView(v, new ConfirmDelegate(v), WatchUi.SLIDE_IMMEDIATE);
         } else if (app.alertKind.equals("med")) {
             // The medication reminder: START logs today's dose. Trio knows which medication.
             app.sendLog({ "type" => "healthLog", "med" => true }, "Logging...", 0, true);
@@ -1006,6 +1015,6 @@ class AlertDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
     // Up and down act like START, except on the medication reminder, where only START logs.
-    function onNextPage() as Lang.Boolean { return getApp().alertKind.equals("med") ? true : onSelect(); }
+    function onNextPage() as Lang.Boolean { var k = getApp().alertKind; return (k.equals("med") || k.equals("override")) ? true : onSelect(); }
     function onPreviousPage() as Lang.Boolean { return onNextPage(); }
 }

@@ -34,7 +34,7 @@ class TrioLogApp extends Application.AppBase {
     var alertLevel = 1;
     var alertText = "";
     var alertTime = 0;
-    var alertKind = "";          // "high", "low", "rise", "pod", "med" or "" (test)
+    var alertKind = "";          // "high", "low", "rise", "pod", "med", "override", "check" or "" (test)
     var alertId = "";
     var alertShowing = false;    // the alert screen is up
     var alerts = null;           // alert status and settings from Trio (Dictionary)
