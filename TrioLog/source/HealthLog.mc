@@ -292,7 +292,7 @@ class MedPromptDelegate extends WatchUi.BehaviorDelegate {
         return out;
     }
 
-    // START: took all.
+    // START: took all, after a 3-second hold.
     function onSelect() as Lang.Boolean {
         var app = getApp();
         app.alertShowing = false;
@@ -301,7 +301,10 @@ class MedPromptDelegate extends WatchUi.BehaviorDelegate {
         var msg = { "type" => "medLog", "items" => list };
         var p = app.medPrompt;
         if (p instanceof Lang.Dictionary && p["group"] != null) { msg["group"] = p["group"].toString(); }
-        app.sendLog(msg, "Logging...", 0, true);
+        // A reminder appears by itself, so one press must not log anything: START has to be
+        // held for 3 seconds on the next screen, as for a rescue.
+        var v = new ConfirmView("Took all " + list.size().toString(), app.alertText, msg, "Logging...", 0);
+        WatchUi.switchToView(v, new ConfirmDelegate(v), WatchUi.SLIDE_IMMEDIATE);
         return true;
     }
 
