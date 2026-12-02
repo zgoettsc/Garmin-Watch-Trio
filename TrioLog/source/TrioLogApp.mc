@@ -126,7 +126,7 @@ class TrioLogApp extends Application.AppBase {
         alertKind = (k != null) ? k.toString() : "";
         var id = a["id"];
         alertId = (id != null) ? id.toString() : "";
-        Alerts.buzz(alertLevel);
+        Alerts.alert(alertLevel, a["vibe"]);
         // A repeat of an alert that is still on screen updates it instead of stacking screens.
         if (alertShowing) {
             WatchUi.requestUpdate();

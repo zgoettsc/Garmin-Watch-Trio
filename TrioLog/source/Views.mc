@@ -11,8 +11,16 @@ using Toybox.Time.Gregorian;
 using Toybox.Timer;
 using Toybox.WatchUi;
 
-// Vibration patterns: 1 = light (logged / heads-up), 2 = medium, 3 = strong.
+// Vibration. buzz() is the light feedback after an action (1 = done, 3 = failed).
+// alert() is for alerts: the same number of buzzes at every level, each buzz longer as the
+// level goes up (short, medium, long). Trio can send its own numbers with the alert.
 module Alerts {
+    var left = 0;
+    var strength = 100;
+    var length = 200;
+    var timer = null;
+    const GAP = 200;
+
     function buzz(level as Lang.Number) as Void {
         if (!(Attention has :vibrate)) { return; }
         var p;
@@ -27,6 +35,48 @@ module Alerts {
                   new Attention.VibeProfile(100, 800) ];
         }
         Attention.vibrate(p);
+    }
+
+    function clamp(v, low as Lang.Number, high as Lang.Number, fallback as Lang.Number) as Lang.Number {
+        if (v == null || v instanceof Lang.String || !(v has :toNumber)) { return fallback; }
+        var n = v.toNumber();
+        if (n == null) { return fallback; }
+        return n < low ? low : (n > high ? high : n);
+    }
+
+    // vibe: [count, strength %, milliseconds per buzz] from Trio, or null for the defaults.
+    function alert(level as Lang.Number, vibe) as Void {
+        if (!(Attention has :vibrate)) { return; }
+        var count = 5;
+        strength = 100;
+        length = level <= 1 ? 200 : (level == 2 ? 500 : 900);
+        if (vibe instanceof Lang.Array && vibe.size() >= 3) {
+            count = clamp(vibe[0], 1, 10, count);
+            strength = clamp(vibe[1], 10, 100, strength);
+            length = clamp(vibe[2], 100, 1500, length);
+        }
+        if (timer != null) { timer.stop(); timer = null; }
+        left = count;
+        play();
+    }
+
+    // The watch takes at most 8 steps per pattern, so a long pattern is played in parts of
+    // four buzzes, each part started when the one before has finished.
+    function play() as Void {
+        timer = null;
+        if (left <= 0) { return; }
+        var n = left > 4 ? 4 : left;
+        var p = [];
+        for (var i = 0; i < n; i++) {
+            p.add(new Attention.VibeProfile(strength, length));
+            if (i < n - 1) { p.add(new Attention.VibeProfile(0, GAP)); }
+        }
+        left -= n;
+        Attention.vibrate(p);
+        if (left > 0) {
+            timer = new Timer.Timer();
+            timer.start(new Lang.Method(Alerts, :play), n * (length + GAP), false);
+        }
     }
 }
 
@@ -654,7 +704,7 @@ class LinkDelegate extends WatchUi.BehaviorDelegate {
 
     function onNextPage() as Lang.Boolean {
         _level = (_level % 3) + 1;
-        Alerts.buzz(_level);
+        Alerts.alert(_level, null);
         return true;
     }
 
