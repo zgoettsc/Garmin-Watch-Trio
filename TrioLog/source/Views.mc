@@ -552,7 +552,23 @@ class ResultDelegate extends WatchUi.BehaviorDelegate {
 
 // ── Link check: round-trip time and vibration patterns ─────────────────────
 class LinkView extends WatchUi.View {
+    private var _timer = null;
+
     function initialize() { View.initialize(); }
+
+    // Redrawn every second so a ping that goes unanswered says so after 15 seconds.
+    function onShow() as Void {
+        _timer = new Timer.Timer();
+        _timer.start(method(:tick), 1000, true);
+    }
+
+    function onHide() as Void {
+        if (_timer != null) { _timer.stop(); _timer = null; }
+    }
+
+    function tick() as Void {
+        if (getApp().pending != null) { WatchUi.requestUpdate(); }
+    }
 
     function onUpdate(dc as Graphics.Dc) as Void {
         var app = getApp();
@@ -561,14 +577,33 @@ class LinkView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        // Says where a ping got to, so "nothing happens" can be told apart:
+        //   not sent        the watch could not hand it to the phone (Bluetooth / Garmin Connect)
+        //   sent, no answer the phone took it but Trio has not replied (Trio not open or not registered)
         var t = "press START";
+        var sub = "";
         if (app.pending != null) {
-            t = "pinging...";
+            var waited = (System.getTimer() - app.pendingSent) / 1000;
+            if (app.linkNote.equals("sent")) {
+                t = (waited >= 15) ? "no answer from Trio" : "sent, waiting...";
+                sub = (waited >= 15) ? "open Trio on the phone" : "";
+            } else {
+                t = (waited >= 15) ? "not leaving the watch" : "pinging...";
+                sub = (waited >= 15) ? "check Garmin Connect" : "";
+            }
+        } else if (app.linkNote.equals("not sent")) {
+            t = "could not send";
+            sub = "check Garmin Connect";
         } else if (app.lastPingMs >= 0) {
             t = "round trip " + app.lastPingMs.toString() + " ms";
         }
-        dc.drawText(cx, h * 0.40, Graphics.FONT_SMALL, t,
+        dc.drawText(cx, h * 0.38, Graphics.FONT_SMALL, t,
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (!sub.equals("")) {
+            dc.setColor(Graphics.COLOR_ORANGE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, h * 0.48, Graphics.FONT_XTINY, sub,
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.58, Graphics.FONT_XTINY, "START = ping Trio",
             Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -607,9 +642,11 @@ class LinkDelegate extends WatchUi.BehaviorDelegate {
         app.pendingSent = System.getTimer();
         app.lastPingMs = -1;
         try {
-            Communications.transmit({ "type" => "ping", "id" => id }, null, new QuietListener());
+            app.linkNote = "";
+            Communications.transmit({ "type" => "ping", "id" => id }, null, new LinkListener());
         } catch (e) {
             app.pending = null;
+            app.linkNote = "not sent";
         }
         WatchUi.requestUpdate();
         return true;
