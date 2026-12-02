@@ -353,6 +353,7 @@ class StatusDelegate extends WatchUi.BehaviorDelegate {
         m.addItem(new WatchUi.MenuItem("Health log", "medications, alcohol...", :health, null));
         m.addItem(new WatchUi.MenuItem("Overrides", "start or cancel", :overrides, null));
         m.addItem(new WatchUi.MenuItem("Alerts", "status, snooze, settings", :alerts, null));
+        m.addItem(new WatchUi.MenuItem("Cancel later carbs", "slow meal portions", :mealCancel, null));
         m.addItem(new WatchUi.MenuItem("Link check", null, :link, null));
         WatchUi.pushView(m, new MainMenuDelegate(), WatchUi.SLIDE_UP);
         return true;
@@ -377,6 +378,8 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
             OverridesMenu.open();
         } else if (id == :alerts) {
             AlertsMenu.open();
+        } else if (id == :mealCancel) {
+            Confirm.ask("Cancel later carbs", "what is still to come", { "type" => "mealCancel" }, "Sending...", 1);
         } else if (id == :link) {
             WatchUi.pushView(new LinkView(), new LinkDelegate(), WatchUi.SLIDE_LEFT);
         }
@@ -521,6 +524,67 @@ class WhenMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
 }
 
+// ── Meal offer: after an Ate label, when Trio has "offer carbs and a bolus" switched on ──
+// Trio sends the carbs for the label and the bolus its calculator recommends. The amounts
+// are Trio's; the watch sends back only the plan id, after the 3-second hold.
+module MealOffer {
+    function units(v) as Lang.String {
+        if (v == null || v instanceof Lang.String || !(v has :toFloat)) { return "0"; }
+        return v.toFloat().format("%.2f");
+    }
+
+    function show(offer as Lang.Dictionary) as Void {
+        var carbs = offer["carbs"] != null ? offer["carbs"].toString() : "?";
+        var later = offer["later"];
+        var hasLater = later != null && !(later instanceof Lang.String) && later.toNumber() > 0;
+        var u = offer["units"];
+        var hasBolus = u != null && !(u instanceof Lang.String) && u.toFloat() > 0.0;
+        var detail = carbs + " g now" + (hasLater ? ", " + later.toString() + " g later" : "");
+        var m = new WatchUi.Menu2({ :title => carbs + " g" });
+        if (hasBolus) {
+            m.addItem(new WatchUi.MenuItem("Bolus " + units(u) + " U", detail, :bolus, null));
+        }
+        m.addItem(new WatchUi.MenuItem("Carbs only", detail + ", no bolus", :carbs, null));
+        m.addItem(new WatchUi.MenuItem("Label only", "nothing entered", :label, null));
+        WatchUi.switchToView(m, new MealOfferDelegate(offer, detail), WatchUi.SLIDE_IMMEDIATE);
+    }
+}
+
+class MealOfferDelegate extends WatchUi.Menu2InputDelegate {
+    private var _offer;
+    private var _detail;
+    function initialize(offer, detail) {
+        Menu2InputDelegate.initialize();
+        _offer = offer;
+        _detail = detail;
+    }
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        var app = getApp();
+        var plan = _offer["plan"] != null ? _offer["plan"].toString() : "";
+        // This menu stands where the result screen stood, so one more menu is open.
+        var menus = app.menusOpen + 1;
+        if (id == :bolus) {
+            Confirm.ask("Bolus " + MealOffer.units(_offer["units"]) + " U", _detail,
+                { "type" => "mealBolus", "plan" => plan }, "Bolusing...", menus);
+        } else if (id == :carbs) {
+            Confirm.ask("Carbs only", _detail + ", no bolus",
+                { "type" => "mealCarbs", "plan" => plan }, "Sending...", menus);
+        } else {
+            for (var i = 0; i < menus; i++) {
+                WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+            }
+        }
+    }
+    // BACK leaves the meal as a label only, like the last item.
+    function onBack() as Void {
+        var menus = getApp().menusOpen + 1;
+        for (var i = 0; i < menus; i++) {
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        }
+    }
+}
+
 // ── Result screen: waits for Trio's answer ─────────────────────────────────
 class ResultView extends WatchUi.View {
     private var _timer = null;
@@ -544,11 +608,22 @@ class ResultView extends WatchUi.View {
         _ticks = _ticks + 1;
         var app = getApp();
         // No answer from Trio after 20 seconds: say so plainly.
-        if (!app.resultDone && _ticks >= 20 && app.pending != null) {
-            app.fail(app.pending, "No answer from Trio");
+        // A bolus gets a minute: the pump has to answer first. If nothing comes back, the bolus
+        // may still have been given, so the message says to look before trying again.
+        if (!app.resultDone && _ticks >= (app.pendingSlow ? 60 : 20) && app.pending != null) {
+            app.fail(app.pending, app.pendingSlow ? "No answer. Check Trio before bolusing again" : "No answer from Trio");
         }
         // Confirmed by Trio: show it for 3 seconds, then return to the main screen
         // (this screen plus the menus underneath it). A failure stays up until BACK.
+        // Trio offered carbs and a bolus for the meal just labelled: show the choice in place of
+        // this screen. Nothing is entered or given until the hold on the next screen.
+        if (app.resultDone && app.resultOk && app.mealOffer != null) {
+            var offer = app.mealOffer;
+            app.mealOffer = null;
+            if (_timer != null) { _timer.stop(); _timer = null; }
+            MealOffer.show(offer);
+            return;
+        }
         if (app.resultDone && app.resultOk) {
             _doneTicks = _doneTicks + 1;
             if (_doneTicks >= 3) {

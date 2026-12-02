@@ -54,6 +54,8 @@ class TrioLogApp extends Application.AppBase {
     var lastGlucoseDate = null;
     var highHandled = false;     // a high alert was dismissed or snoozed here; cleared when the high ends
     var menusOpen = 0;           // menus under the result screen
+    var pendingSlow = false;     // waiting on a bolus: the pump can take a while to answer
+    var mealOffer = null;        // Trio's offer after an Ate label: plan, carbs, later, units
     private var counter = 0;
 
     function initialize() {
@@ -258,6 +260,7 @@ class TrioLogApp extends Application.AppBase {
         msg["ts"] = Time.now().value();
         pending = id;
         pendingSent = System.getTimer();
+        pendingSlow = "mealBolus".equals(msg["type"]);
         resultText = waitingText;
         resultDone = false;
         resultOk = false;
@@ -334,6 +337,7 @@ class TrioLogApp extends Application.AppBase {
                     resultText = (text != null) ? text.toString() : ((ok == true) ? "Logged" : "Not logged");
                     resultDone = true;
                     resultOk = (ok == true);
+                    mealOffer = (ok == true && d.hasKey("meal") && d["meal"] instanceof Lang.Dictionary) ? d["meal"] : null;
                     Alerts.buzz((ok == true) ? 1 : 3);
                 }
             } else if (d.hasKey("pong")) {
