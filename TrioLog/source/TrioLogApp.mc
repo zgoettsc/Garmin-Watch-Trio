@@ -28,6 +28,7 @@ class TrioLogApp extends Application.AppBase {
     var resultDone = false;      // true once acked or failed
     var resultOk = false;        // true when Trio confirmed it
     var lastPingMs = -1;
+    var linkNote = "";           // what happened to the last link check: "", "sent", "not sent"
     var regError = false;        // phone-message registration threw
     var pendingAlert = null;     // alert waiting to be shown (Dictionary)
     var uiReady = false;         // true once the status screen is up
@@ -360,6 +361,21 @@ class QuietListener extends Communications.ConnectionListener {
     function initialize() { ConnectionListener.initialize(); }
     function onComplete() as Void { }
     function onError() as Void { }
+}
+
+// transmit() listener for the link check: says whether the ping left the watch at all.
+class LinkListener extends Communications.ConnectionListener {
+    function initialize() { ConnectionListener.initialize(); }
+    function onComplete() as Void {
+        getApp().linkNote = "sent";
+        WatchUi.requestUpdate();
+    }
+    function onError() as Void {
+        var app = getApp();
+        app.linkNote = "not sent";
+        app.pending = null;
+        WatchUi.requestUpdate();
+    }
 }
 
 // transmit() listener for a log: a send error ends the wait at once.
