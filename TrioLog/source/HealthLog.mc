@@ -30,7 +30,7 @@ module HealthLogMenu {
         var m = new WatchUi.Menu2({ :title => "Health log" });
         var meds = app.meds;
         if (!(meds instanceof Lang.Dictionary) && !(app.logItems instanceof Lang.Array)) {
-            m.addItem(new WatchUi.MenuItem("Asking Trio...", "needs the new Trio build", :none, null));
+            m.addItem(new WatchUi.MenuItem("Asking Trio...", "open Trio if this stays", :none, null));
             return m;
         }
         var count = 0;
