@@ -30,7 +30,7 @@ module OverridesMenu {
         var app = getApp();
         var m = new WatchUi.Menu2({ :title => "Overrides" });
         if (!(app.overrides instanceof Lang.Array)) {
-            m.addItem(new WatchUi.MenuItem("Asking Trio...", "needs the new Trio build", :none, null));
+            m.addItem(new WatchUi.MenuItem("Asking Trio...", "open Trio if this stays", :none, null));
             return m;
         }
         if (!app.overrideName.equals("")) {
