@@ -50,6 +50,11 @@ module Confirm {
         var v = new ConfirmView(title, detail, msg, waiting, menus);
         v.hint = hint;
         v.alt = alt;
+        if (msg["type"].equals("mealBolus")) {
+            // Backing out of a meal offer removes the meal: nothing was entered for it.
+            v.backMsg = { "type" => "ateUndo", "plan" => msg["plan"] };
+            v.backMenus = menus;
+        }
         WatchUi.switchToView(v, new ConfirmDelegate(v), WatchUi.SLIDE_IMMEDIATE);
     }
 
@@ -66,6 +71,9 @@ class ConfirmView extends WatchUi.View {
     var note = "";
     var hint = "";
     var alt = null;
+    // Sent when BACK leaves this screen (the meal offer: take the label back). null = just leave.
+    var backMsg = null;
+    var backMenus = 0;
     private var _shown = 0;
     private var _taps = 0;
     private var _lastTap = 0;
@@ -239,7 +247,11 @@ class ConfirmDelegate extends WatchUi.InputDelegate {
     function onKey(evt as WatchUi.KeyEvent) as Lang.Boolean {
         var k = evt.getKey();
         if (k == WatchUi.KEY_ESC) {
-            WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            if (_view.backMsg != null) {
+                getApp().sendLog(_view.backMsg, "Removing...", _view.backMenus, true);
+            } else {
+                WatchUi.popView(WatchUi.SLIDE_RIGHT);
+            }
             return true;
         }
         if (k == WatchUi.KEY_DOWN && _view.alt != null) {

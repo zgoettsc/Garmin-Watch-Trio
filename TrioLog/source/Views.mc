@@ -589,7 +589,7 @@ module MealOffer {
         if (hasBolus) {
             // The offer and its confirmation on one screen; DOWN opens the other choices.
             Confirm.show("Bolus " + units(u) + " U", detail, { "type" => "mealBolus", "plan" => plan },
-                "Bolusing...", getApp().menusOpen, "DOWN = other choices", new MealAlt(plan, detail, 2));
+                "Bolusing...", getApp().menusOpen, "DOWN other · BACK remove", new MealAlt(plan, detail, 2));
         } else {
             // Nothing to bolus: the other choices take the result screen's place.
             WatchUi.switchToView(MealAlt.menu("No bolus"), new MealAltDelegate(plan, detail, 1), WatchUi.SLIDE_IMMEDIATE);
