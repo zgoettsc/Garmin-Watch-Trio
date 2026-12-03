@@ -129,6 +129,16 @@ class TrioLogApp extends Application.AppBase {
         var t = a["text"];
         alertText = (t != null) ? t.toString() : "Alert";
         alertTime = Time.now().value();
+        // The reading the alert is about comes with it; the numbers on hand are from the
+        // reading before. Show the alert's own.
+        var sgv = a["sgv"];
+        if (sgv != null && !(sgv instanceof Lang.String) && state instanceof Lang.Dictionary) {
+            state["sgv"] = sgv.toNumber();
+            var dl = a["delta"];
+            state["delta"] = (dl != null && !(dl instanceof Lang.String)) ? dl.toNumber() : null;
+            if (a["direction"] != null) { state["direction"] = a["direction"].toString(); }
+            stateTime = Time.now().value();
+        }
         var k = a["kind"];
         alertKind = (k != null) ? k.toString() : "";
         var id = a["id"];
