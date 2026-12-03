@@ -16,6 +16,8 @@ class MealView extends WatchUi.View {
     var row = 0;
     // Always opens on medium, normal, eaten now.
     var pick = [1, 1, 0];
+    // "Change the meal": the plan of the offer this meal takes the place of, so Trio removes that label.
+    var replaces = null;
 
     static const NAMES = [["Small", "Medium", "Large"], ["Fast", "Normal", "Slow"], ["Now", "15", "30", "45", "60"]];
     static const TITLES = ["Size", "Speed", "Eaten, minutes ago"];
@@ -59,7 +61,9 @@ class MealView extends WatchUi.View {
     function message() as Lang.Dictionary {
         var sizes = ["small", "medium", "large"];
         var speeds = ["fast", "normal", "slow"];
-        return { "type" => "ate", "size" => sizes[pick[0]], "speed" => speeds[pick[1]], "ago" => pick[2] * 15 };
+        var m = { "type" => "ate", "size" => sizes[pick[0]], "speed" => speeds[pick[1]], "ago" => pick[2] * 15 };
+        if (replaces != null) { m["replaces"] = replaces; }
+        return m;
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {

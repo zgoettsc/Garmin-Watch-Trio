@@ -425,7 +425,13 @@ module LogMenus {
 
     // "Meal": size, speed and when on one screen (Meal.mc).
     function pushSize() as Void {
+        pushMeal(null);
+    }
+
+    // replaces: the plan of an offer this meal takes the place of, or null.
+    function pushMeal(replaces) as Void {
         var v = new MealView();
+        v.replaces = replaces;
         WatchUi.pushView(v, new MealDelegate(v), WatchUi.SLIDE_LEFT);
     }
 
@@ -633,11 +639,12 @@ class MealAltDelegate extends WatchUi.Menu2InputDelegate {
                 WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
             }
         } else if (id == :change) {
-            // Back to the main menu, then the meal screen again. The label already saved stays.
+            // Back to the main menu, then the meal screen again. Trio takes back the label
+            // saved for the first choice when the new one arrives.
             for (var j = 0; j < _under; j++) {
                 WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
             }
-            LogMenus.pushSize();
+            LogMenus.pushMeal(_plan);
         }
     }
 }
