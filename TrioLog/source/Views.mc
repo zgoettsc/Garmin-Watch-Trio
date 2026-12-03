@@ -353,6 +353,7 @@ class StatusDelegate extends WatchUi.BehaviorDelegate {
         m.addItem(new WatchUi.MenuItem("Health log", "medications, alcohol...", :health, null));
         m.addItem(new WatchUi.MenuItem("Overrides", "start or cancel", :overrides, null));
         m.addItem(new WatchUi.MenuItem("Alerts", "status, snooze, settings", :alerts, null));
+        m.addItem(new WatchUi.MenuItem("Bolus check", "is a bolus recommended?", :bolusCheck, null));
         m.addItem(new WatchUi.MenuItem("Cancel later carbs", "slow meal portions", :mealCancel, null));
         m.addItem(new WatchUi.MenuItem("Link check", null, :link, null));
         WatchUi.pushView(m, new MainMenuDelegate(), WatchUi.SLIDE_UP);
@@ -378,6 +379,8 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
             OverridesMenu.open();
         } else if (id == :alerts) {
             AlertsMenu.open();
+        } else if (id == :bolusCheck) {
+            getApp().sendLog({ "type" => "bolusCheck" }, "Asking Trio...", 1, false);
         } else if (id == :mealCancel) {
             Confirm.ask("Cancel later carbs", "what is still to come", { "type" => "mealCancel" }, "Sending...", 1);
         } else if (id == :link) {
@@ -524,6 +527,62 @@ class WhenMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
 }
 
+// ── Bolus check: what Trio's calculator recommends right now, with no new carbs ──
+// The amount is Trio's; the watch sends back only the id, after the 3-second hold.
+module BolusCheck {
+    function num(v, digits as Lang.Number) as Lang.String {
+        if (v == null || v instanceof Lang.String || !(v has :toFloat)) { return "?"; }
+        return v.toFloat().format(digits == 0 ? "%d" : "%.2f");
+    }
+
+    function show(c as Lang.Dictionary) as Void {
+        var u = c["units"];
+        var give = u != null && !(u instanceof Lang.String) && u.toFloat() > 0.0;
+        var why = c["why"] != null ? c["why"].toString() : "Nothing recommended";
+        var m = new WatchUi.Menu2({ :title => give ? "Bolus " + MealOffer.units(u) + " U?" : "No bolus" });
+        if (give) {
+            m.addItem(new WatchUi.MenuItem("Bolus " + MealOffer.units(u) + " U", "hold to give", :bolus, null));
+        } else {
+            m.addItem(new WatchUi.MenuItem(why, null, :none, null));
+        }
+        if (c["bg"] != null) {
+            m.addItem(new WatchUi.MenuItem("Glucose " + num(c["bg"], 0), null, :none, null));
+        }
+        if (c["iob"] != null) {
+            m.addItem(new WatchUi.MenuItem("IOB " + num(c["iob"], 2) + " U", "COB " + num(c["cob"], 0) + " g", :none, null));
+        }
+        m.addItem(new WatchUi.MenuItem(give ? "Not now" : "Close", null, :close, null));
+        WatchUi.switchToView(m, new BolusCheckDelegate(c), WatchUi.SLIDE_IMMEDIATE);
+    }
+}
+
+class BolusCheckDelegate extends WatchUi.Menu2InputDelegate {
+    private var _check;
+    function initialize(check) {
+        Menu2InputDelegate.initialize();
+        _check = check;
+    }
+    function close() as Void {
+        var menus = getApp().menusOpen + 1;
+        for (var i = 0; i < menus; i++) {
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        }
+    }
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        if (id == :bolus) {
+            var plan = _check["plan"] != null ? _check["plan"].toString() : "";
+            Confirm.ask("Bolus " + MealOffer.units(_check["units"]) + " U", "bolus check",
+                { "type" => "checkBolus", "plan" => plan }, "Bolusing...", getApp().menusOpen + 1);
+        } else if (id == :close) {
+            close();
+        }
+    }
+    function onBack() as Void {
+        close();
+    }
+}
+
 // ── Meal offer: after an Ate label, when Trio has "offer carbs and a bolus" switched on ──
 // Trio sends the carbs for the label and the bolus its calculator recommends. The amounts
 // are Trio's; the watch sends back only the plan id, after the 3-second hold.
@@ -617,6 +676,13 @@ class ResultView extends WatchUi.View {
         // (this screen plus the menus underneath it). A failure stays up until BACK.
         // Trio offered carbs and a bolus for the meal just labelled: show the choice in place of
         // this screen. Nothing is entered or given until the hold on the next screen.
+        if (app.resultDone && app.resultOk && app.checkOffer != null) {
+            var check = app.checkOffer;
+            app.checkOffer = null;
+            if (_timer != null) { _timer.stop(); _timer = null; }
+            BolusCheck.show(check);
+            return;
+        }
         if (app.resultDone && app.resultOk && app.mealOffer != null) {
             var offer = app.mealOffer;
             app.mealOffer = null;
