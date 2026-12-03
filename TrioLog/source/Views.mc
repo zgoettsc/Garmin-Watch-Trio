@@ -346,16 +346,16 @@ class StatusDelegate extends WatchUi.BehaviorDelegate {
 
     // START / top-right button
     function onSelect() as Lang.Boolean {
-        var m = new WatchUi.Menu2({ :title => "Log" });
-        m.addItem(new WatchUi.MenuItem("Rescue carbs", "not counted or dosed", :rescue, null));
-        m.addItem(new WatchUi.MenuItem("Ate", "label only", :ate, null));
-        m.addItem(new WatchUi.MenuItem("Didn't eat", "label only", :noteat, null));
-        m.addItem(new WatchUi.MenuItem("Health log", "medications, alcohol...", :health, null));
-        m.addItem(new WatchUi.MenuItem("Overrides", "start or cancel", :overrides, null));
-        m.addItem(new WatchUi.MenuItem("Alerts", "status, snooze, settings", :alerts, null));
+        var m = new WatchUi.Menu2({ :title => "Trio" });
+        var later = getApp().laterGrams;
+        if (later > 0) {
+            m.addItem(new WatchUi.MenuItem("Cancel later carbs", later.toString() + " g still to come", :mealCancel, null));
+        }
+        m.addItem(new WatchUi.MenuItem("Meal", "size, speed, then dose", :ate, null));
         m.addItem(new WatchUi.MenuItem("Bolus check", "is a bolus recommended?", :bolusCheck, null));
-        m.addItem(new WatchUi.MenuItem("Cancel later carbs", "slow meal portions", :mealCancel, null));
-        m.addItem(new WatchUi.MenuItem("Link check", null, :link, null));
+        m.addItem(new WatchUi.MenuItem("Rescue carbs", "not counted or dosed", :rescue, null));
+        m.addItem(new WatchUi.MenuItem("Health log", "medications, alcohol...", :health, null));
+        m.addItem(new WatchUi.MenuItem("More", "overrides, alerts, link", :more, null));
         WatchUi.pushView(m, new MainMenuDelegate(), WatchUi.SLIDE_UP);
         return true;
     }
@@ -371,18 +371,41 @@ class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
             LogMenus.pushRescue();
         } else if (id == :ate) {
             LogMenus.pushSize();
-        } else if (id == :noteat) {
-            getApp().sendLog({ "type" => "noteat" }, "Sending...", 1, false);
+        } else if (id == :more) {
+            var m = new WatchUi.Menu2({ :title => "More" });
+            m.addItem(new WatchUi.MenuItem("Overrides", "start or cancel", :overrides, null));
+            m.addItem(new WatchUi.MenuItem("Alerts", "status, snooze, settings", :alerts, null));
+            m.addItem(new WatchUi.MenuItem("Didn't eat", "label only", :noteat, null));
+            m.addItem(new WatchUi.MenuItem("Cancel later carbs", "slow meal portions", :mealCancel, null));
+            m.addItem(new WatchUi.MenuItem("Link check", null, :link, null));
+            WatchUi.pushView(m, new MoreMenuDelegate(), WatchUi.SLIDE_LEFT);
         } else if (id == :health) {
             HealthLogMenu.open();
-        } else if (id == :overrides) {
-            OverridesMenu.open();
-        } else if (id == :alerts) {
-            AlertsMenu.open();
         } else if (id == :bolusCheck) {
             getApp().sendLog({ "type" => "bolusCheck" }, "Asking Trio...", 1, false);
         } else if (id == :mealCancel) {
-            Confirm.ask("Cancel later carbs", "what is still to come", { "type" => "mealCancel" }, "Sending...", 1);
+            // Cancelling only ever means fewer carbs, so one press is enough.
+            getApp().sendLog({ "type" => "mealCancel" }, "Sending...", 1, false);
+        }
+    }
+}
+
+// "More": the things used now and then. Each one takes the place of this menu,
+// so everything underneath is as deep as when it was opened from the main menu.
+class MoreMenuDelegate extends WatchUi.Menu2InputDelegate {
+    function initialize() { Menu2InputDelegate.initialize(); }
+
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        if (id == :overrides) {
+            OverridesMenu.open();
+        } else if (id == :alerts) {
+            AlertsMenu.open();
+        } else if (id == :noteat) {
+            getApp().sendLog({ "type" => "noteat" }, "Sending...", 1, false);
+        } else if (id == :mealCancel) {
+            getApp().sendLog({ "type" => "mealCancel" }, "Sending...", 1, false);
         } else if (id == :link) {
             WatchUi.pushView(new LinkView(), new LinkDelegate(), WatchUi.SLIDE_LEFT);
         }
@@ -400,12 +423,10 @@ module LogMenus {
         WatchUi.pushView(m, new RescueMenuDelegate(), WatchUi.SLIDE_LEFT);
     }
 
+    // "Meal": size, speed and when on one screen (Meal.mc).
     function pushSize() as Void {
-        var m = new WatchUi.Menu2({ :title => "Ate: size" });
-        m.addItem(new WatchUi.MenuItem("Small", null, "small", null));
-        m.addItem(new WatchUi.MenuItem("Medium", null, "medium", null));
-        m.addItem(new WatchUi.MenuItem("Large", null, "large", null));
-        WatchUi.pushView(m, new SizeMenuDelegate(), WatchUi.SLIDE_LEFT);
+        var v = new MealView();
+        WatchUi.pushView(v, new MealDelegate(v), WatchUi.SLIDE_LEFT);
     }
 
     // Low alert: shown in place of the alert screen when START is pressed on it.
@@ -479,54 +500,6 @@ class RescueMenuDelegate extends WatchUi.Menu2InputDelegate {
     }
 }
 
-class SizeMenuDelegate extends WatchUi.Menu2InputDelegate {
-    function initialize() { Menu2InputDelegate.initialize(); }
-    function onSelect(item as WatchUi.MenuItem) as Void {
-        var size = item.getId();
-        var m = new WatchUi.Menu2({ :title => "Ate: speed" });
-        m.addItem(new WatchUi.MenuItem("Fast", "simple carbs, candy", "fast", null));
-        m.addItem(new WatchUi.MenuItem("Normal", null, "normal", null));
-        m.addItem(new WatchUi.MenuItem("Slow", "pizza, Indian, sub", "slow", null));
-        WatchUi.pushView(m, new SpeedMenuDelegate(size), WatchUi.SLIDE_LEFT);
-    }
-}
-
-class SpeedMenuDelegate extends WatchUi.Menu2InputDelegate {
-    private var _size;
-    function initialize(size) {
-        Menu2InputDelegate.initialize();
-        _size = size;
-    }
-    function onSelect(item as WatchUi.MenuItem) as Void {
-        var speed = item.getId();
-        var m = new WatchUi.Menu2({ :title => "Ate: when" });
-        m.addItem(new WatchUi.MenuItem("Just now", null, 0, null));
-        m.addItem(new WatchUi.MenuItem("15 min ago", null, 15, null));
-        m.addItem(new WatchUi.MenuItem("30 min ago", null, 30, null));
-        m.addItem(new WatchUi.MenuItem("45 min ago", null, 45, null));
-        m.addItem(new WatchUi.MenuItem("60 min ago", null, 60, null));
-        WatchUi.pushView(m, new WhenMenuDelegate(_size, speed), WatchUi.SLIDE_LEFT);
-    }
-}
-
-// Last step of "Ate": when. Four menus are open under the confirm screen
-// (main or "Did you eat?", size, speed, when).
-class WhenMenuDelegate extends WatchUi.Menu2InputDelegate {
-    private var _size;
-    private var _speed;
-    function initialize(size, speed) {
-        Menu2InputDelegate.initialize();
-        _size = size;
-        _speed = speed;
-    }
-    function onSelect(item as WatchUi.MenuItem) as Void {
-        var ago = item.getId();
-        var when = (ago == 0) ? "now" : (ago.toString() + " min ago");
-        Confirm.ask("Ate: " + _size.toString(), _speed.toString() + ", " + when + ", label only",
-            { "type" => "ate", "size" => _size, "speed" => _speed, "ago" => ago }, "Sending...", 4);
-    }
-}
-
 // ── Bolus check: what Trio's calculator recommends right now, with no new carbs ──
 // The amount is Trio's; the watch sends back only the id, after the 3-second hold.
 module BolusCheck {
@@ -539,6 +512,13 @@ module BolusCheck {
         var u = c["units"];
         var give = u != null && !(u instanceof Lang.String) && u.toFloat() > 0.0;
         var why = c["why"] != null ? c["why"].toString() : "Nothing recommended";
+        if (give) {
+            var plan = c["plan"] != null ? c["plan"].toString() : "";
+            var info = "BG " + num(c["bg"], 0) + "  IOB " + num(c["iob"], 2) + "  COB " + num(c["cob"], 0);
+            Confirm.show("Bolus " + MealOffer.units(u) + " U", info,
+                { "type" => "checkBolus", "plan" => plan }, "Bolusing...", getApp().menusOpen, "BACK = not now", null);
+            return;
+        }
         var m = new WatchUi.Menu2({ :title => give ? "Bolus " + MealOffer.units(u) + " U?" : "No bolus" });
         if (give) {
             m.addItem(new WatchUi.MenuItem("Bolus " + MealOffer.units(u) + " U", "hold to give", :bolus, null));
@@ -599,47 +579,65 @@ module MealOffer {
         var u = offer["units"];
         var hasBolus = u != null && !(u instanceof Lang.String) && u.toFloat() > 0.0;
         var detail = carbs + " g now" + (hasLater ? ", " + later.toString() + " g later" : "");
-        var m = new WatchUi.Menu2({ :title => carbs + " g" });
+        var plan = offer["plan"] != null ? offer["plan"].toString() : "";
         if (hasBolus) {
-            m.addItem(new WatchUi.MenuItem("Bolus " + units(u) + " U", detail, :bolus, null));
+            // The offer and its confirmation on one screen; DOWN opens the other choices.
+            Confirm.show("Bolus " + units(u) + " U", detail, { "type" => "mealBolus", "plan" => plan },
+                "Bolusing...", getApp().menusOpen, "DOWN = other choices", new MealAlt(plan, detail, 2));
+        } else {
+            // Nothing to bolus: the other choices take the result screen's place.
+            WatchUi.switchToView(MealAlt.menu("No bolus"), new MealAltDelegate(plan, detail, 1), WatchUi.SLIDE_IMMEDIATE);
         }
-        m.addItem(new WatchUi.MenuItem("Carbs only", detail + ", no bolus", :carbs, null));
-        m.addItem(new WatchUi.MenuItem("Label only", "nothing entered", :label, null));
-        WatchUi.switchToView(m, new MealOfferDelegate(offer, detail), WatchUi.SLIDE_IMMEDIATE);
     }
 }
 
-class MealOfferDelegate extends WatchUi.Menu2InputDelegate {
-    private var _offer;
+// The choices beside the bolus: carbs only, label only, or change the meal.
+// under = how many screens lie between this menu and the main screen, this menu not counted.
+class MealAlt {
+    private var _plan;
     private var _detail;
-    function initialize(offer, detail) {
-        Menu2InputDelegate.initialize();
-        _offer = offer;
+    private var _under;
+    function initialize(plan, detail, under) {
+        _plan = plan;
         _detail = detail;
+        _under = under;
+    }
+    function open() as Void {
+        WatchUi.pushView(MealAlt.menu("Instead"), new MealAltDelegate(_plan, _detail, _under), WatchUi.SLIDE_UP);
+    }
+    static function menu(title as Lang.String) {
+        var m = new WatchUi.Menu2({ :title => title });
+        m.addItem(new WatchUi.MenuItem("Carbs only", "no bolus", :carbs, null));
+        m.addItem(new WatchUi.MenuItem("Label only", "nothing entered", :label, null));
+        m.addItem(new WatchUi.MenuItem("Change the meal", "size, speed, when", :change, null));
+        return m;
+    }
+}
+
+class MealAltDelegate extends WatchUi.Menu2InputDelegate {
+    private var _plan;
+    private var _detail;
+    private var _under;
+    function initialize(plan, detail, under) {
+        Menu2InputDelegate.initialize();
+        _plan = plan;
+        _detail = detail;
+        _under = under;
     }
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
-        var app = getApp();
-        var plan = _offer["plan"] != null ? _offer["plan"].toString() : "";
-        // This menu stands where the result screen stood, so one more menu is open.
-        var menus = app.menusOpen + 1;
-        if (id == :bolus) {
-            Confirm.ask("Bolus " + MealOffer.units(_offer["units"]) + " U", _detail,
-                { "type" => "mealBolus", "plan" => plan }, "Bolusing...", menus);
-        } else if (id == :carbs) {
-            Confirm.ask("Carbs only", _detail + ", no bolus",
-                { "type" => "mealCarbs", "plan" => plan }, "Sending...", menus);
-        } else {
-            for (var i = 0; i < menus; i++) {
+        if (id == :carbs) {
+            Confirm.ask("Carbs only", _detail + ", no bolus", { "type" => "mealCarbs", "plan" => _plan }, "Sending...", _under + 1);
+        } else if (id == :label) {
+            for (var i = 0; i < _under + 1; i++) {
                 WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
             }
-        }
-    }
-    // BACK leaves the meal as a label only, like the last item.
-    function onBack() as Void {
-        var menus = getApp().menusOpen + 1;
-        for (var i = 0; i < menus; i++) {
-            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+        } else if (id == :change) {
+            // Back to the main menu, then the meal screen again. The label already saved stays.
+            for (var j = 0; j < _under; j++) {
+                WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+            }
+            LogMenus.pushSize();
         }
     }
 }

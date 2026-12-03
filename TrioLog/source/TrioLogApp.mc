@@ -55,6 +55,8 @@ class TrioLogApp extends Application.AppBase {
     var highHandled = false;     // a high alert was dismissed or snoozed here; cleared when the high ends
     var menusOpen = 0;           // menus under the result screen
     var pendingSlow = false;     // waiting on a bolus: the pump can take a while to answer
+    var confirmCfg = null;       // how to confirm, from Trio: ["hold", tenths of a second] or ["tap", presses]
+    var laterGrams = 0;          // slow-meal carbs still to come, from Trio
     var checkOffer = null;       // Trio's answer to a bolus check: plan, units, bg, iob, cob, why
     var mealOffer = null;        // Trio's offer after an Ate label: plan, carbs, later, units
     private var counter = 0;
@@ -74,6 +76,8 @@ class TrioLogApp extends Application.AppBase {
     // Runs only when the app itself is opened.
     function getInitialView() {
         Communications.registerForPhoneAppMessages(method(:onPhone));
+        // How to confirm, as Trio last said; used until Trio answers again.
+        try { confirmCfg = Application.Storage.getValue("confirm"); } catch (e) { }
         // Let Trio reach the watch when this app is closed (alerts).
         try {
             Background.registerForPhoneAppMessageEvent();
@@ -315,6 +319,15 @@ class TrioLogApp extends Application.AppBase {
             }
             if (d.hasKey("meds") && d["meds"] instanceof Lang.Dictionary) {
                 meds = d["meds"];
+            }
+            if (d.hasKey("cfg") && d["cfg"] instanceof Lang.Dictionary) {
+                var c = d["cfg"];
+                if (c["confirm"] instanceof Lang.Array) {
+                    confirmCfg = c["confirm"];
+                    try { Application.Storage.setValue("confirm", confirmCfg); } catch (e) { }
+                }
+                var later = c["later"];
+                laterGrams = (later != null && later has :toNumber) ? later.toNumber() : 0;
             }
             if (d.hasKey("logItems") && d["logItems"] instanceof Lang.Array) {
                 logItems = d["logItems"];
