@@ -524,7 +524,7 @@ class RiseMenuDelegate extends WatchUi.Menu2InputDelegate {
 class RescueMenuDelegate extends WatchUi.Menu2InputDelegate {
     function initialize() { Menu2InputDelegate.initialize(); }
     function onSelect(item as WatchUi.MenuItem) as Void {
-        var grams = item.getId();
+        var grams = item.getId() as Lang.Number;
         if (grams >= 100) {
             var rescues = getApp().rescues;
             if (rescues == null || grams - 100 >= rescues.size()) { return; }
