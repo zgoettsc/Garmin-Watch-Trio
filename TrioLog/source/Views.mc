@@ -416,6 +416,16 @@ class MoreMenuDelegate extends WatchUi.Menu2InputDelegate {
 module LogMenus {
     function pushRescue() as Void {
         var m = new WatchUi.Menu2({ :title => "Rescue carbs" });
+        // Starred rescue presets from Trio first (their ids are 100 and up), then plain amounts.
+        var rescues = getApp().rescues;
+        if (rescues != null) {
+            for (var i = 0; i < rescues.size(); i++) {
+                var one = rescues[i];
+                if (one instanceof Lang.Array && one.size() >= 3) {
+                    m.addItem(new WatchUi.MenuItem(one[1].toString(), one[2].toString(), 100 + i, null));
+                }
+            }
+        }
         m.addItem(new WatchUi.MenuItem("10 g", null, 10, null));
         m.addItem(new WatchUi.MenuItem("15 g", null, 15, null));
         m.addItem(new WatchUi.MenuItem("20 g", null, 20, null));
@@ -515,6 +525,14 @@ class RescueMenuDelegate extends WatchUi.Menu2InputDelegate {
     function initialize() { Menu2InputDelegate.initialize(); }
     function onSelect(item as WatchUi.MenuItem) as Void {
         var grams = item.getId();
+        if (grams >= 100) {
+            var rescues = getApp().rescues;
+            if (rescues == null || grams - 100 >= rescues.size()) { return; }
+            var one = rescues[grams - 100];
+            Confirm.ask("Rescue " + one[2].toString(), one[1].toString(),
+                { "type" => "rescue", "preset" => one[0].toString() }, "Sending...", 2);
+            return;
+        }
         Confirm.ask("Rescue " + grams.toString() + " g", "not counted or dosed",
             { "type" => "rescue", "grams" => grams }, "Sending " + grams.toString() + " g...", 2);
     }

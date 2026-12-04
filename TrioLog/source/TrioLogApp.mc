@@ -58,6 +58,7 @@ class TrioLogApp extends Application.AppBase {
     var confirmCfg = null;       // how to confirm, from Trio: ["hold", tenths of a second] or ["tap", presses]
     var laterGrams = 0;          // slow-meal carbs still to come, from Trio
     var meals = [];              // starred meal presets from Trio: [id, name, what it enters]
+    var rescues = [];            // starred rescue presets from Trio: [id, name, grams]
     var checkOffer = null;       // Trio's answer to a bolus check: plan, units, bg, iob, cob, why
     var mealOffer = null;        // Trio's offer after an Ate label: plan, carbs, later, units
     private var counter = 0;
@@ -82,6 +83,8 @@ class TrioLogApp extends Application.AppBase {
         try {
             var saved = Application.Storage.getValue("meals");
             if (saved instanceof Lang.Array) { meals = saved; }
+            saved = Application.Storage.getValue("rescues");
+            if (saved instanceof Lang.Array) { rescues = saved; }
         } catch (e) { }
         // Let Trio reach the watch when this app is closed (alerts).
         try {
@@ -346,6 +349,10 @@ class TrioLogApp extends Application.AppBase {
                 if (c["meals"] instanceof Lang.Array) {
                     meals = c["meals"];
                     try { Application.Storage.setValue("meals", meals); } catch (e) { }
+                }
+                if (c["rescues"] instanceof Lang.Array) {
+                    rescues = c["rescues"];
+                    try { Application.Storage.setValue("rescues", rescues); } catch (e) { }
                 }
             }
             if (d.hasKey("logItems") && d["logItems"] instanceof Lang.Array) {
