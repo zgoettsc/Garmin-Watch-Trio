@@ -194,7 +194,8 @@ class ConfirmView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.27, Graphics.FONT_MEDIUM, _title, VC);
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, h * 0.40, Graphics.FONT_XTINY, _detail, VC);
+        // Two lines (a meal preset's name above its carbs) sit a little lower.
+        dc.drawText(cx, h * (_detail.find("\n") != null ? 0.43 : 0.40), Graphics.FONT_XTINY, _detail, VC);
 
         if (_holding) {
             var total = (Confirm.holdMs() + 999) / 1000;

@@ -429,10 +429,24 @@ module LogMenus {
     }
 
     // replaces: the plan of an offer this meal takes the place of, or null.
+    // With starred meal presets from Trio, a list of them comes first, then "Other meal".
     function pushMeal(replaces) as Void {
-        var v = new MealView();
-        v.replaces = replaces;
-        WatchUi.pushView(v, new MealDelegate(v), WatchUi.SLIDE_LEFT);
+        var meals = getApp().meals;
+        if (meals == null || meals.size() == 0) {
+            var v = new MealView();
+            v.replaces = replaces;
+            WatchUi.pushView(v, new MealDelegate(v), WatchUi.SLIDE_LEFT);
+            return;
+        }
+        var m = new WatchUi.Menu2({ :title => "Meal" });
+        for (var i = 0; i < meals.size(); i++) {
+            var one = meals[i];
+            if (one instanceof Lang.Array && one.size() >= 3) {
+                m.addItem(new WatchUi.MenuItem(one[1].toString(), one[2].toString(), i, null));
+            }
+        }
+        m.addItem(new WatchUi.MenuItem("Other meal", "size, speed, when", :other, null));
+        WatchUi.pushView(m, new MealPickDelegate(replaces), WatchUi.SLIDE_LEFT);
     }
 
     // Low alert: shown in place of the alert screen when START is pressed on it.
@@ -569,6 +583,26 @@ class BolusCheckDelegate extends WatchUi.Menu2InputDelegate {
     }
 }
 
+// The list of starred meals. A choice takes this list's place with the meal screen, so
+// the screens underneath count the same as without presets.
+class MealPickDelegate extends WatchUi.Menu2InputDelegate {
+    private var _replaces;
+    function initialize(replaces) {
+        Menu2InputDelegate.initialize();
+        _replaces = replaces;
+    }
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var id = item.getId();
+        var v = new MealView();
+        v.replaces = _replaces;
+        if (id instanceof Lang.Number) {
+            var meals = getApp().meals;
+            if (id < meals.size()) { v.usePreset(meals[id]); }
+        }
+        WatchUi.switchToView(v, new MealDelegate(v), WatchUi.SLIDE_LEFT);
+    }
+}
+
 // ── Meal offer: after an Ate label, when Trio has "offer carbs and a bolus" switched on ──
 // Trio sends the carbs for the label and the bolus its calculator recommends. The amounts
 // are Trio's; the watch sends back only the plan id, after the 3-second hold.
@@ -585,6 +619,12 @@ module MealOffer {
         var u = offer["units"];
         var hasBolus = u != null && !(u instanceof Lang.String) && u.toFloat() > 0.0;
         var detail = carbs + " g now" + (hasLater ? ", " + later.toString() + " g later" : "");
+        // A meal preset: when its later carbs begin, and whether it is still a draft.
+        // (Two lines: the name, then the carbs.)
+        if (offer["name"] != null) {
+            if (hasLater && offer["from"] != null) { detail = carbs + " g now, " + later.toString() + " g from " + offer["from"].toString(); }
+            detail = offer["name"].toString() + (offer["draft"] == true ? " · draft" : "") + "\n" + detail;
+        }
         var plan = offer["plan"] != null ? offer["plan"].toString() : "";
         if (hasBolus) {
             // The offer and its confirmation on one screen; DOWN opens the other choices.

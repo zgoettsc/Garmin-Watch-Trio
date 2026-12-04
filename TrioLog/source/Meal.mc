@@ -19,14 +19,31 @@ class MealView extends WatchUi.View {
     // "Change the meal": the plan of the offer this meal takes the place of, so Trio removes that label.
     var replaces = null;
 
-    static const NAMES = [["Small", "Medium", "Large"], ["Fast", "Normal", "Slow"], ["Now", "15", "30", "45", "60"]];
-    static const TITLES = ["Size", "Speed", "Eaten, minutes ago"];
+    var NAMES = [["Small", "Medium", "Large"], ["Fast", "Normal", "Slow"], ["Now", "15", "30", "45", "60"]];
+    var TITLES = ["Size", "Speed", "Eaten, minutes ago"];
     // Top and bottom of each row of boxes, as parts of the screen height.
-    static const TOPS = [0.18, 0.43, 0.68];
-    static const BOTTOMS = [0.31, 0.56, 0.80];
+    var TOPS = [0.18, 0.43, 0.68];
+    var BOTTOMS = [0.31, 0.56, 0.80];
+    // A starred meal preset from Trio ([id, name, what it enters]) in place of size and speed.
+    var meal = null;
 
     function initialize() {
         View.initialize();
+    }
+
+    // Two rows for a preset: today's portion (opens on Usual) and when it was eaten.
+    function usePreset(one) as Void {
+        meal = one;
+        NAMES = [["Smaller", "Usual", "Bigger"], ["Now", "15", "30", "45", "60"]];
+        TITLES = ["Portion today", "Eaten, minutes ago"];
+        TOPS = [0.34, 0.60];
+        BOTTOMS = [0.47, 0.72];
+        pick = [1, 0];
+        row = 0;
+    }
+
+    function lastRow() as Lang.Number {
+        return NAMES.size() - 1;
     }
 
     function change(by as Lang.Number) as Void {
@@ -47,7 +64,7 @@ class MealView extends WatchUi.View {
 
     // The box under a touch, as [row, index], or null.
     function hit(x as Lang.Number, y as Lang.Number, w as Lang.Number, h as Lang.Number) {
-        for (var r = 0; r < 3; r++) {
+        for (var r = 0; r < NAMES.size(); r++) {
             if (y >= h * TOPS[r] - 6 && y <= h * BOTTOMS[r] + 6) {
                 for (var i = 0; i < NAMES[r].size(); i++) {
                     var b = box(r, i, w);
@@ -59,6 +76,12 @@ class MealView extends WatchUi.View {
     }
 
     function message() as Lang.Dictionary {
+        if (meal != null) {
+            var portions = ["smaller", "usual", "bigger"];
+            var pm = { "type" => "ateMeal", "meal" => meal[0].toString(), "portion" => portions[pick[0]], "ago" => pick[1] * 15 };
+            if (replaces != null) { pm["replaces"] = replaces; }
+            return pm;
+        }
         var sizes = ["small", "medium", "large"];
         var speeds = ["fast", "normal", "slow"];
         var m = { "type" => "ate", "size" => sizes[pick[0]], "speed" => speeds[pick[1]], "ago" => pick[2] * 15 };
@@ -72,7 +95,13 @@ class MealView extends WatchUi.View {
         var VC = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
-        for (var r = 0; r < 3; r++) {
+        if (meal != null) {
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(w / 2, h * 0.15, Graphics.FONT_TINY, meal[1].toString(), VC);
+            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(w / 2, h * 0.23, Graphics.FONT_XTINY, meal[2].toString(), VC);
+        }
+        for (var r = 0; r < NAMES.size(); r++) {
             var top = (h * TOPS[r]).toNumber();
             var high = (h * (BOTTOMS[r] - TOPS[r])).toNumber();
             dc.setColor(r == row ? Graphics.COLOR_WHITE : Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
@@ -95,7 +124,7 @@ class MealView extends WatchUi.View {
             }
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(w / 2, h * 0.89, Graphics.FONT_XTINY, row < 2 ? "START next" : "START send", VC);
+        dc.drawText(w / 2, h * 0.89, Graphics.FONT_XTINY, row < lastRow() ? "START next" : "START send", VC);
     }
 }
 
@@ -113,7 +142,7 @@ class MealDelegate extends WatchUi.InputDelegate {
         } else if (k == WatchUi.KEY_DOWN) {
             _view.change(1);
         } else if (k == WatchUi.KEY_ENTER) {
-            if (_view.row < 2) {
+            if (_view.row < _view.lastRow()) {
                 _view.row = _view.row + 1;
                 WatchUi.requestUpdate();
             } else {

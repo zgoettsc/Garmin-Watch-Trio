@@ -57,6 +57,7 @@ class TrioLogApp extends Application.AppBase {
     var pendingSlow = false;     // waiting on a bolus: the pump can take a while to answer
     var confirmCfg = null;       // how to confirm, from Trio: ["hold", tenths of a second] or ["tap", presses]
     var laterGrams = 0;          // slow-meal carbs still to come, from Trio
+    var meals = [];              // starred meal presets from Trio: [id, name, what it enters]
     var checkOffer = null;       // Trio's answer to a bolus check: plan, units, bg, iob, cob, why
     var mealOffer = null;        // Trio's offer after an Ate label: plan, carbs, later, units
     private var counter = 0;
@@ -78,6 +79,10 @@ class TrioLogApp extends Application.AppBase {
         Communications.registerForPhoneAppMessages(method(:onPhone));
         // How to confirm, as Trio last said; used until Trio answers again.
         try { confirmCfg = Application.Storage.getValue("confirm"); } catch (e) { }
+        try {
+            var saved = Application.Storage.getValue("meals");
+            if (saved instanceof Lang.Array) { meals = saved; }
+        } catch (e) { }
         // Let Trio reach the watch when this app is closed (alerts).
         try {
             Background.registerForPhoneAppMessageEvent();
@@ -338,6 +343,10 @@ class TrioLogApp extends Application.AppBase {
                 }
                 var later = c["later"];
                 laterGrams = (later != null && later has :toNumber) ? later.toNumber() : 0;
+                if (c["meals"] instanceof Lang.Array) {
+                    meals = c["meals"];
+                    try { Application.Storage.setValue("meals", meals); } catch (e) { }
+                }
             }
             if (d.hasKey("logItems") && d["logItems"] instanceof Lang.Array) {
                 logItems = d["logItems"];
