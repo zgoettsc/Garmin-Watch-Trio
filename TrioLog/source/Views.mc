@@ -641,7 +641,7 @@ module MealOffer {
         // (Two lines: the name, then the carbs.)
         if (offer["name"] != null) {
             if (hasLater && offer["from"] != null) { detail = carbs + " g now, " + later.toString() + " g from " + offer["from"].toString(); }
-            detail = offer["name"].toString() + (offer["draft"] == true ? " · draft" : "") + "\n" + detail;
+            detail = offer["name"].toString() + (offer["used"] != null ? " · " + offer["used"].toString() : "") + "\n" + detail;
         }
         var plan = offer["plan"] != null ? offer["plan"].toString() : "";
         if (hasBolus) {
