@@ -351,7 +351,7 @@ class StatusDelegate extends WatchUi.BehaviorDelegate {
         if (later > 0) {
             m.addItem(new WatchUi.MenuItem("Cancel later carbs", later.toString() + " g still to come", :mealCancel, null));
         }
-        m.addItem(new WatchUi.MenuItem("Meal", "size, speed, then dose", :ate, null));
+        m.addItem(new WatchUi.MenuItem("Ate", "a saved meal, or a new one", :ate, null));
         m.addItem(new WatchUi.MenuItem("Bolus check", "is a bolus recommended?", :bolusCheck, null));
         m.addItem(new WatchUi.MenuItem("Rescue carbs", "not counted or dosed", :rescue, null));
         m.addItem(new WatchUi.MenuItem("Health log", "medications, alcohol...", :health, null));
@@ -415,7 +415,12 @@ class MoreMenuDelegate extends WatchUi.Menu2InputDelegate {
 // The rescue and "Ate" menus, shared by the main menu and the "Did you eat?" menu.
 module LogMenus {
     function pushRescue() as Void {
-        var m = new WatchUi.Menu2({ :title => "Rescue carbs" });
+        WatchUi.pushView(rescueMenu(), new RescueMenuDelegate(2), WatchUi.SLIDE_LEFT);
+    }
+
+    // One rescue list everywhere: starred rescue foods from Trio, then the plain amounts.
+    function rescueMenu() {
+        var m = new WatchUi.Menu2({ :title => "Rescue" });
         // Starred rescue presets from Trio first (their ids are 100 and up), then plain amounts.
         var rescues = getApp().rescues;
         if (rescues != null) {
@@ -430,7 +435,7 @@ module LogMenus {
         m.addItem(new WatchUi.MenuItem("15 g", null, 15, null));
         m.addItem(new WatchUi.MenuItem("20 g", null, 20, null));
         m.addItem(new WatchUi.MenuItem("30 g", null, 30, null));
-        WatchUi.pushView(m, new RescueMenuDelegate(), WatchUi.SLIDE_LEFT);
+        return m;
     }
 
     // "Meal": size, speed and when on one screen (Meal.mc).
@@ -448,15 +453,25 @@ module LogMenus {
             WatchUi.pushView(v, new MealDelegate(v), WatchUi.SLIDE_LEFT);
             return;
         }
-        var m = new WatchUi.Menu2({ :title => "Meal" });
+        // Ate: saved meals, or a new one. Each choice takes this menu's place, so the
+        // screens underneath count the same as without saved meals.
+        var m = new WatchUi.Menu2({ :title => "Ate" });
+        m.addItem(new WatchUi.MenuItem("Saved meals", "starred and recent", :saved, null));
+        m.addItem(new WatchUi.MenuItem("New meal", "size, speed, when", :other, null));
+        WatchUi.pushView(m, new MealPickDelegate(replaces), WatchUi.SLIDE_LEFT);
+    }
+
+    // Starred meals first, then the others eaten in the last 7 days (Trio sends them in that order).
+    function savedMenu() {
+        var meals = getApp().meals;
+        var m = new WatchUi.Menu2({ :title => "Saved meals" });
         for (var i = 0; i < meals.size(); i++) {
             var one = meals[i];
             if (one instanceof Lang.Array && one.size() >= 3) {
                 m.addItem(new WatchUi.MenuItem(one[1].toString(), one[2].toString(), i, null));
             }
         }
-        m.addItem(new WatchUi.MenuItem("Other meal", "size, speed, when", :other, null));
-        WatchUi.pushView(m, new MealPickDelegate(replaces), WatchUi.SLIDE_LEFT);
+        return m;
     }
 
     // Low alert: shown in place of the alert screen when START is pressed on it.
@@ -465,10 +480,7 @@ module LogMenus {
     function lowMenu() {
         var m = new WatchUi.Menu2({ :title => "Low" });
         m.addItem(new WatchUi.MenuItem("Got it, no carbs", "acknowledge only", :gotit, null));
-        m.addItem(new WatchUi.MenuItem("Rescue 10 g", null, 10, null));
-        m.addItem(new WatchUi.MenuItem("Rescue 15 g", null, 15, null));
-        m.addItem(new WatchUi.MenuItem("Rescue 20 g", null, 20, null));
-        m.addItem(new WatchUi.MenuItem("Rescue 30 g", null, 30, null));
+        m.addItem(new WatchUi.MenuItem("Rescue", "not counted or dosed", :rescue, null));
         return m;
     }
 
@@ -500,8 +512,8 @@ class LowMenuDelegate extends WatchUi.Menu2InputDelegate {
         if (id == :gotit) {
             getApp().sendLog({ "type" => "alertAck", "kind" => "low" }, "Sending...", 1, false);
         } else {
-            Confirm.ask("Rescue " + id.toString() + " g", "not counted or dosed",
-                { "type" => "rescue", "grams" => id }, "Sending " + id.toString() + " g...", 1);
+            // The rescue list takes this menu's place: still one screen above the alert.
+            WatchUi.switchToView(LogMenus.rescueMenu(), new RescueMenuDelegate(1), WatchUi.SLIDE_LEFT);
         }
     }
 }
@@ -522,7 +534,12 @@ class RiseMenuDelegate extends WatchUi.Menu2InputDelegate {
 }
 
 class RescueMenuDelegate extends WatchUi.Menu2InputDelegate {
-    function initialize() { Menu2InputDelegate.initialize(); }
+    private var _depth as Lang.Number;
+    // depth: how many screens to leave once the rescue is sent.
+    function initialize(depth as Lang.Number) {
+        Menu2InputDelegate.initialize();
+        _depth = depth;
+    }
     function onSelect(item as WatchUi.MenuItem) as Void {
         var grams = item.getId() as Lang.Number;
         if (grams >= 100) {
@@ -530,11 +547,11 @@ class RescueMenuDelegate extends WatchUi.Menu2InputDelegate {
             if (rescues == null || grams - 100 >= rescues.size()) { return; }
             var one = rescues[grams - 100];
             Confirm.ask("Rescue " + one[2].toString(), one[1].toString(),
-                { "type" => "rescue", "preset" => one[0].toString() }, "Sending...", 2);
+                { "type" => "rescue", "preset" => one[0].toString() }, "Sending...", _depth);
             return;
         }
         Confirm.ask("Rescue " + grams.toString() + " g", "not counted or dosed",
-            { "type" => "rescue", "grams" => grams }, "Sending " + grams.toString() + " g...", 2);
+            { "type" => "rescue", "grams" => grams }, "Sending " + grams.toString() + " g...", _depth);
     }
 }
 
@@ -611,6 +628,10 @@ class MealPickDelegate extends WatchUi.Menu2InputDelegate {
     }
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
+        if (id == :saved) {
+            WatchUi.switchToView(LogMenus.savedMenu(), new MealPickDelegate(_replaces), WatchUi.SLIDE_LEFT);
+            return;
+        }
         var v = new MealView();
         v.replaces = _replaces;
         if (id instanceof Lang.Number) {
