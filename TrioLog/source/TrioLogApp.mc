@@ -54,6 +54,12 @@ class TrioLogApp extends Application.AppBase {
     var lastGlucoseDate = null;
     var highHandled = false;     // a high alert was dismissed or snoozed here; cleared when the high ends
     var menusOpen = 0;           // menus under the result screen
+    var pendingSlow = false;     // waiting on a bolus: the pump can take a while to answer
+    var confirmCfg = null;       // how to confirm, from Trio: ["hold", tenths of a second] or ["tap", presses]
+    var laterGrams = 0;          // slow-meal carbs still to come, from Trio
+    var meals = [];              // starred meal presets from Trio: [id, name, what it enters]
+    var checkOffer = null;       // Trio's answer to a bolus check: plan, units, bg, iob, cob, why
+    var mealOffer = null;        // Trio's offer after an Ate label: plan, carbs, later, units
     private var counter = 0;
 
     function initialize() {
@@ -71,6 +77,12 @@ class TrioLogApp extends Application.AppBase {
     // Runs only when the app itself is opened.
     function getInitialView() {
         Communications.registerForPhoneAppMessages(method(:onPhone));
+        // How to confirm, as Trio last said; used until Trio answers again.
+        try { confirmCfg = Application.Storage.getValue("confirm"); } catch (e) { }
+        try {
+            var saved = Application.Storage.getValue("meals");
+            if (saved instanceof Lang.Array) { meals = saved; }
+        } catch (e) { }
         // Let Trio reach the watch when this app is closed (alerts).
         try {
             Background.registerForPhoneAppMessageEvent();
@@ -122,11 +134,21 @@ class TrioLogApp extends Application.AppBase {
         var t = a["text"];
         alertText = (t != null) ? t.toString() : "Alert";
         alertTime = Time.now().value();
+        // The reading the alert is about comes with it; the numbers on hand are from the
+        // reading before. Show the alert's own.
+        var sgv = a["sgv"];
+        if (sgv != null && !(sgv instanceof Lang.String) && state instanceof Lang.Dictionary) {
+            state["sgv"] = sgv.toNumber();
+            var dl = a["delta"];
+            state["delta"] = (dl != null && !(dl instanceof Lang.String)) ? dl.toNumber() : null;
+            if (a["direction"] != null) { state["direction"] = a["direction"].toString(); }
+            stateTime = Time.now().value();
+        }
         var k = a["kind"];
         alertKind = (k != null) ? k.toString() : "";
         var id = a["id"];
         alertId = (id != null) ? id.toString() : "";
-        Alerts.buzz(alertLevel);
+        Alerts.alert(alertLevel, a["vibe"]);
         // A repeat of an alert that is still on screen updates it instead of stacking screens.
         if (alertShowing) {
             WatchUi.requestUpdate();
@@ -258,6 +280,7 @@ class TrioLogApp extends Application.AppBase {
         msg["ts"] = Time.now().value();
         pending = id;
         pendingSent = System.getTimer();
+        pendingSlow = "mealBolus".equals(msg["type"]) || "checkBolus".equals(msg["type"]);
         resultText = waitingText;
         resultDone = false;
         resultOk = false;
@@ -312,6 +335,19 @@ class TrioLogApp extends Application.AppBase {
             if (d.hasKey("meds") && d["meds"] instanceof Lang.Dictionary) {
                 meds = d["meds"];
             }
+            if (d.hasKey("cfg") && d["cfg"] instanceof Lang.Dictionary) {
+                var c = d["cfg"];
+                if (c["confirm"] instanceof Lang.Array) {
+                    confirmCfg = c["confirm"];
+                    try { Application.Storage.setValue("confirm", confirmCfg); } catch (e) { }
+                }
+                var later = c["later"];
+                laterGrams = (later != null && later has :toNumber) ? later.toNumber() : 0;
+                if (c["meals"] instanceof Lang.Array) {
+                    meals = c["meals"];
+                    try { Application.Storage.setValue("meals", meals); } catch (e) { }
+                }
+            }
             if (d.hasKey("logItems") && d["logItems"] instanceof Lang.Array) {
                 logItems = d["logItems"];
             }
@@ -334,6 +370,8 @@ class TrioLogApp extends Application.AppBase {
                     resultText = (text != null) ? text.toString() : ((ok == true) ? "Logged" : "Not logged");
                     resultDone = true;
                     resultOk = (ok == true);
+                    mealOffer = (ok == true && d.hasKey("meal") && d["meal"] instanceof Lang.Dictionary) ? d["meal"] : null;
+                    checkOffer = (ok == true && d.hasKey("check") && d["check"] instanceof Lang.Dictionary) ? d["check"] : null;
                     Alerts.buzz((ok == true) ? 1 : 3);
                 }
             } else if (d.hasKey("pong")) {
