@@ -1080,6 +1080,7 @@ class AlertView extends WatchUi.View {
         if (kind.equals("pod")) { head = "POD"; color = 0xFF5500; }
         if (kind.equals("override")) { head = "START = TURN OFF"; color = 0x00AAFF; }
         if (kind.equals("check")) { head = "CHECK"; color = 0xAA00FF; }
+        if (kind.equals("meal")) { head = "MEAL"; color = 0x00AA00; }
 
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
