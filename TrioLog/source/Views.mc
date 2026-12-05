@@ -422,12 +422,21 @@ module LogMenus {
     function rescueMenu() {
         var m = new WatchUi.Menu2({ :title => "Rescue" });
         // Starred rescue presets from Trio first (their ids are 100 and up), then plain amounts.
+        // Under 80 mg/dL the fast foods (juice, tabs) come first; at 80 or above the others do.
+        // With no glucose reading, or no food marked fast, the order is Trio's.
         var rescues = getApp().rescues;
         if (rescues != null) {
-            for (var i = 0; i < rescues.size(); i++) {
-                var one = rescues[i];
-                if (one instanceof Lang.Array && one.size() >= 3) {
-                    m.addItem(new WatchUi.MenuItem(one[1].toString(), one[2].toString(), 100 + i, null));
+            var st = getApp().state;
+            var sgv = (st != null) ? st["sgv"] : null;
+            var low = (sgv != null && !(sgv instanceof Lang.String) && sgv.toNumber() > 0 && sgv.toNumber() < 80);
+            for (var pass = 0; pass < 2; pass++) {
+                for (var i = 0; i < rescues.size(); i++) {
+                    var one = rescues[i];
+                    if (!(one instanceof Lang.Array) || one.size() < 3) { continue; }
+                    var fast = (one.size() >= 4 && one[3].toString().equals("fast"));
+                    if ((fast == low) != (pass == 0)) { continue; }
+                    var sub = one[2].toString() + (fast ? ", fast" : "");
+                    m.addItem(new WatchUi.MenuItem(one[1].toString(), sub, 100 + i, null));
                 }
             }
         }
