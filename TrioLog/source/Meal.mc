@@ -137,10 +137,11 @@ class MealDelegate extends WatchUi.InputDelegate {
 
     function onKey(evt as WatchUi.KeyEvent) as Lang.Boolean {
         var k = evt.getKey();
+        // UP is more (bigger, slower, longer ago: the box to the right), DOWN is less.
         if (k == WatchUi.KEY_UP) {
-            _view.change(-1);
-        } else if (k == WatchUi.KEY_DOWN) {
             _view.change(1);
+        } else if (k == WatchUi.KEY_DOWN) {
+            _view.change(-1);
         } else if (k == WatchUi.KEY_ENTER) {
             if (_view.row < _view.lastRow()) {
                 _view.row = _view.row + 1;
