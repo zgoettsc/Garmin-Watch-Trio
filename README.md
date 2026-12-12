@@ -45,6 +45,28 @@ since the last failed attempt.
 The bottom line shows the age of the data and its route: `2m ago T` came
 from Trio, `2m ago N` from Nightscout.
 
+## Signing key
+
+The watch face and Trio Log are signed with your Connect IQ developer key.
+The key is private: anyone who has it can sign apps as you. It must never be
+in this repository (`.gitignore` blocks `developer_key`, `*.der` and `*.pem`).
+
+Keep it outside the repo, for example `~/garmin-keys/developer_key.der`, and
+point the Monkey C extension at it: in VS Code, Settings, search for
+`Monkey C: Developer Key Path` and set it to that file. Back the key up
+somewhere private (a password manager works), because builds you sideload
+later must be signed with the same key.
+
+To make a new key: VS Code command palette, **Monkey C: Generate a Developer
+Key**, save it to that folder. Or in a terminal:
+
+```
+mkdir -p ~/garmin-keys && cd ~/garmin-keys
+openssl genrsa -out developer_key.pem 4096
+openssl pkcs8 -topk8 -inform PEM -outform DER -in developer_key.pem -out developer_key.der -nocrypt
+rm developer_key.pem
+```
+
 ## Trio Log (watch app)
 
 Folder `TrioLog/`. A button-driven app for logging to Trio on the phone.
