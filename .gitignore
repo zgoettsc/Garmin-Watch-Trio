@@ -2,3 +2,9 @@
 TrioWatchFace/source/Secrets.mc
 # macOS
 .DS_Store
+# Connect IQ developer signing key. Keep it outside the repository
+# (see "Signing key" in README.md). Never commit it.
+developer_key
+developer_key.*
+*.der
+*.pem
