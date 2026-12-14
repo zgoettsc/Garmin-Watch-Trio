@@ -440,10 +440,31 @@ module LogMenus {
                 }
             }
         }
-        m.addItem(new WatchUi.MenuItem("10 g", null, 10, null));
-        m.addItem(new WatchUi.MenuItem("15 g", null, 15, null));
-        m.addItem(new WatchUi.MenuItem("20 g", null, 20, null));
-        m.addItem(new WatchUi.MenuItem("30 g", null, 30, null));
+        // One item per food since 2026-12-14 (taken as half to double): the plain amounts only
+        // when Trio has sent no starred rescue foods.
+        if (rescues == null || rescues.size() == 0) {
+            m.addItem(new WatchUi.MenuItem("10 g", null, 10, null));
+            m.addItem(new WatchUi.MenuItem("15 g", null, 15, null));
+            m.addItem(new WatchUi.MenuItem("20 g", null, 20, null));
+            m.addItem(new WatchUi.MenuItem("30 g", null, 30, null));
+        }
+        return m;
+    }
+
+    // How much of one rescue food: half, one, one and a half or two of it. Starts on one.
+    function rescueAmountMenu(one as Lang.Array) {
+        var name = one[1].toString();
+        var grams = one[2].toString();
+        var space = grams.find(" ");
+        if (space != null) { grams = grams.substring(0, space); }
+        var each = grams.toFloat();
+        var m = new WatchUi.Menu2({ :title => name });
+        var labels = ["1/2", "1", "1 1/2", "2"];
+        for (var h = 1; h <= 4; h++) {
+            var g = (each == null) ? "" : ((each * h / 2.0) + 0.5).toNumber().toString() + " g";
+            m.addItem(new WatchUi.MenuItem(labels[h - 1], g, h, null));
+        }
+        m.setFocus(1);
         return m;
     }
 
@@ -555,12 +576,31 @@ class RescueMenuDelegate extends WatchUi.Menu2InputDelegate {
             var rescues = getApp().rescues;
             if (rescues == null || grams - 100 >= rescues.size()) { return; }
             var one = rescues[grams - 100];
-            Confirm.ask("Rescue " + one[2].toString(), one[1].toString(),
-                { "type" => "rescue", "preset" => one[0].toString() }, "Sending...", _depth);
+            // How much of it next; one more screen to leave once it is sent.
+            WatchUi.pushView(LogMenus.rescueAmountMenu(one), new RescueAmountDelegate(one, _depth + 1), WatchUi.SLIDE_LEFT);
             return;
         }
         Confirm.ask("Rescue " + grams.toString() + " g", "not counted or dosed",
             { "type" => "rescue", "grams" => grams }, "Sending " + grams.toString() + " g...", _depth);
+    }
+}
+
+// Half, one, one and a half or two of a rescue food; Trio works out the grams from its own item.
+class RescueAmountDelegate extends WatchUi.Menu2InputDelegate {
+    private var _one as Lang.Array;
+    private var _depth as Lang.Number;
+    function initialize(one as Lang.Array, depth as Lang.Number) {
+        Menu2InputDelegate.initialize();
+        _one = one;
+        _depth = depth;
+    }
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        var halves = item.getId() as Lang.Number;
+        var sub = item.getSubLabel();
+        var labels = ["1/2", "1", "1 1/2", "2"];
+        var title = "Rescue " + _one[1].toString() + (halves == 2 ? "" : " x" + labels[halves - 1]);
+        Confirm.ask(title, sub != null ? sub.toString() : "",
+            { "type" => "rescue", "preset" => _one[0].toString(), "halves" => halves }, "Sending...", _depth);
     }
 }
 
